@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** Phase 3. S0–S4 committed. **S5 Refunds in progress**: backend files (RefundService, RefundsController, RefundDtos, DI line in Program.cs) written but NOT reviewed, tested or committed.
+**Current phase:** Phase 4 done. Only team tasks left (see bottom). Feature freeze 3 Dec 22:00.
 
 Time check: S2 finished 3 Dec 2026 ~01:35. Feature freeze Thu 3 Dec 2026 22:00. Presentation Fri 4 Dec 13:00.
 
@@ -31,7 +31,14 @@ Time check: S2 finished 3 Dec 2026 ~01:35. Feature freeze Thu 3 Dec 2026 22:00. 
 - T3 rest-api.md example values don't match the seed, and its header still says "waiting for approval" → architect fixes.
 - T4 UC-02 4.4a: in a double-click with a balance that covers only one copy, the second request may get 422 (insufficient funds) instead of 409. Money is still safe. Add one sentence to the use case?
 
-## Resume here (usage limit hit 3 Dec ~02:30)
-1. S5: backend DONE (E11, E12, build 0 warnings, FOR UPDATE lock; notes: E11 needs a 400 row for reason > 500 chars, both endpoints live in a new RefundsController — rest-api.md §3 to update). Next: brief qa-engineer (refund tests incl. frozen account, second refund 404, rejected row saved + 422, play/refund race, E18 refund counts TODO, `.http` refund allowed / too late / played too long); reviewer; presenter walkthrough S5 (also fix the stale "S4 has no tests" note); commit `feat(S5): refunds`.
-2. Team still has to answer T1–T5 (see above; T5 = may PUT remove all genres from an OnSale game?) and approve an E05 400 row in rest-api.md.
-3. Phase 4: slides, qa-prep, demo-script, README demo accounts, AI log summary.
+## Status 3 Dec 2026 ~07:30
+All slices S0–S5 committed (R1, R2, O1, O2, O3 done). Phase 4 done: slides.pdf (21 pages), code-walkthrough, qa-prep (46 Q),
+demo-script, README, AI log summary. 82 tests, 71-request `.http` run, fresh clone verified.
+
+## Left for the team (humans)
+1. Answer T1–T5 and approve the doc-only changes: E05 400 row, E11 400 row (reason > 500 chars; reviewer B1),
+   approved decisionNote example (m2), rest-api.md §4 controller→service list. Then the architect edits docs/design/.
+2. Export the C4 from playground.structurizr.com (`docs/design/c4-container.dsl`) and the ERD from dbdiagram.io
+   (`docs/design/erd.dbml`) into `docs/presentation/img/`, swap them into slides.md, re-export the PDF.
+3. Fill every *Team check* cell in `docs/ai-usage-log.md`.
+4. Rehearse with `docs/demo-script.md`; use `quiz me` to practise.

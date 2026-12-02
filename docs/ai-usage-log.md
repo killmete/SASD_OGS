@@ -1,6 +1,28 @@
 # AI usage log (บันทึกการใช้ AI)
 
-> Summary: _to be written at the end of the project._
+## Summary (written by the AI lead session, 3 Dec 2026; the team adds its own view in the Team check column)
+
+**Which parts were AI-assisted.** Almost all files were drafted by AI: the background study, the design proposal
+(use cases, C4, ERD, data dictionary, state diagrams, REST API, decisions D1–D20), all C# code (Domain Layer, Data Access
+Layer, tests), the `.http` demo script, the slides and the understanding pack (walkthrough, Q&A prep, demo script).
+We used Claude Code (desktop app) with one lead session and specialised subagents: researcher, architect,
+data-engineer, backend-engineer, qa-engineer, reviewer, presenter.
+
+**What the team decided or changed.** The team owns the design: AI only proposed it, and nothing was built before the
+team approved D1–D20 and the answers to Q1–Q5 (3 Dec 2026). Later design questions (T1–T5, the E05/E11 400 rows, the
+controller list in rest-api.md §4) are listed in `docs/progress.md` for the team. Each member still has to review
+the code and fill in *Team check* for every row below.
+
+**How well the AI did.**
+- *Worked well:* the slice loop (build → tests → `.http` run → review) caught problems before every commit;
+  business rules are covered by 82 tests (refund-rule boundaries, all-or-nothing purchase, double-click, refund
+  concurrency); every package version was checked on NuGet/npm and every API is proven by a 0-warning build.
+- *Needed fixing:* the reviewer requested changes twice: a missing double-click test (S1), and code that drifted from
+  the approved design (endpoints placed in new controllers, an undocumented 400). Agents also hit environment problems
+  (no NuGet source, the xunit v3 test runner on .NET 10, left-over API processes locking `bin/`, one agent killing
+  processes by name). None of these reached a commit, but they show why a human must check AI output.
+- *Not verified by AI:* the C4 diagram from Structurizr and the ERD from dbdiagram.io must be exported by a team
+  member (Mermaid fallbacks are in the slides), and GOG's refund details could not be checked (support pages blocked).
 
 | # | Date & time | Part of the project | AI used (tool, agent role) | What we asked for | What it produced (files) | How it was verified (build, tests, .http run, review) | Problems found (e.g. hallucinated API, wrong rule) and fixes | Team check (who reviewed, what they changed) |
 |---|---|---|---|---|---|---|---|---|
@@ -14,3 +36,4 @@
 | 8 | 3 Dec 2026, ~01:30 | S2: **Game List**, simulated play (E09, E10) + `RefundRule` | Same agents + `presenter` (Sonnet) for `docs/code-walkthrough.md` S0–S2 | Implement UC-03/04; pure refund rule (≤ 14 days AND < 120 min) needed for `isRefundable`; boundary tests | `Services/GameListService.cs`, `RefundRule.cs`, `GameListController.cs`, `GameListDtos.cs`; `RefundRuleTests.cs`, `GameListApiTests.cs`; `.http`; `docs/code-walkthrough.md` | Build 0 warnings; `dotnet test` 46/46; httpyac 29/29 on a fresh DB; reviewer APPROVE (S1 and S2) | `RefundRule` written one slice early (accepted by lead). Reviewer note for S5: refund vs. play race → refund must lock or condition the row. A test that set a game Unlisted broke another test until it restored the status | ⬜ team to fill |
 | 9 | 3 Dec 2026, ~02:30 | S3 Seller (E13–E18) + S4 interests/recommendations (E05, E06) | Claude Code desktop app: `backend-engineer`, `qa-engineer`, `reviewer`, `presenter` | Implement UC-11/12/13 and UC-06 per rest-api.md and D9–D12; tests, `.http`, walkthrough | Seller/Interest/Recommendation/OrderHistory services + controllers + DTOs; Seller*/Recommendation* tests; `.http`; walkthrough S3/S4 | Build 0 warnings; `dotnet test` 72/72; httpyac 57/57 on a fresh DB; reviewer APPROVE (S3, S4) | S3 minors fixed (test split, detail asserts, D11 demo order). Team questions T5 (OnSale game edited to no genres) and E05 missing-genreIds row for rest-api.md. Walkthrough still says S4 has no tests — stale, tests now exist | ⬜ team to fill |
 | 10 | 3 Dec 2026, ~06:30 | S5: refunds (E11, E12) | Claude Code desktop app: `backend-engineer` (Opus 5.5), `qa-engineer` (Sonnet), `reviewer` (Opus 5.5) | Implement UC-05 with the pure `RefundRule`; all-or-nothing approved refund; rejected attempts stored (D6); guard against refund/play race | `Services/RefundService.cs`, `Dtos/RefundDtos.cs`, E11 in `GameListController`, E12 in `CustomersController`; `RefundApiTests.cs`, `RefundConcurrencyTests.cs`, `RefundTestHelpers.cs`; `.http` refund story | Build 0 warnings; `dotnet test` 82/82; httpyac 71/71 on a fresh DB; concurrent refunds → one credit; reviewer: no logic bugs | Reviewer Blockers were design drift: endpoints in new controllers instead of those in rest-api.md → moved back (also E05/E06). E11 returns 400 for reason > 500 chars, which rest-api.md doesn't list → waiting for team approval of the doc row (B1) | ⬜ team to fill |
+| 11 | 3 Dec 2026, ~07:30 | Phase 4: slides + understanding pack; README; this summary | Claude Code desktop app: `presenter` (Sonnet) ×2 in parallel; lead (Opus 5.5) for README, summary, fresh-clone check | Marp slides (21 pages, §10 outline) → PDF; S5 walkthrough + UC-05 trace; 46-question Q&A prep; 5-minute demo script; README demo accounts and layer map | `docs/presentation/slides.md`, `slides.pdf`, `docs/code-walkthrough.md`, `docs/qa-prep.md`, `docs/demo-script.md`, `README.md`, this file | Every slide page rendered and checked as an image; file:line references re-checked against the code; fresh clone from GitHub built with 0 warnings and migrated an empty DB using only the README | ERD and C4 fallback images are small on the slides → team should export from dbdiagram.io / Structurizr. rest-api.md §4 lists fewer services per controller than the code uses (for the team) | ⬜ team to fill |
