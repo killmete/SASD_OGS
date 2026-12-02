@@ -436,3 +436,134 @@ Accept: application/json
 
 ?? status == 200
 ?? js response.parsedBody.length == 0
+
+# ============================================================
+# S5 Refund (O3): ขอคืนเงินแบบ Steam (ซื้อไม่เกิน 14 วัน และเล่นน้อยกว่า 120 นาที)
+# Malee: เกม 5 ซื้อวันนี้ เล่น 30 นาที → คืนได้ / Somchai: เกม 1 เกิน 14 วัน และเกม 3 เล่นครบ 120 นาที → คืนไม่ได้
+# ============================================================
+
+### UC-05 Malee ขอคืนเงินเกม 5 (ซื้อวันนี้ เล่น 30 นาที) → ได้เงิน 890.00 คืน ยอดจาก 61.00 เป็น 951.00 คาดหวัง 200
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/2/game-list/5:refund
+Content-Type: application/json
+
+{ "reason": "เกมไม่ถูกใจ" }
+
+?? status == 200
+?? js response.parsedBody.status == Approved
+?? js response.parsedBody.amount == 890
+?? js response.parsedBody.balanceAfter == 951
+
+### UC-05 ดูบัญชี Malee หลังคืนเงิน (มีรายการ Credit REFUND-n และยอด 951.00) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/bank/accounts/234-5-67890-1
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.balance == 951
+
+### UC-05 (D5) Malee ขอคืนเงินเกม 5 ซ้ำ → เกมไม่อยู่ใน Game List แล้ว ไม่คืนเงินซ้ำ คาดหวัง 404
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/2/game-list/5:refund
+Content-Type: application/json
+
+{ "reason": "ลองอีกครั้ง" }
+
+?? status == 404
+
+### UC-03 Game List ของ Malee หลังคืนเงิน — เกม 5 หายไป เหลือเกมใหม่ (Tinker Teapot Tales) 1 เกม → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/2/game-list
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.length == 1
+?? js response.parsedBody.every(g => g.gameId != 5) == true
+
+### UC-05 Somchai ขอคืนเงินเกม 1 (ซื้อเมื่อ 10 พ.ย. เกิน 14 วัน) → ปฏิเสธ เก็บประวัติเป็น Rejected คาดหวัง 422
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/1/game-list/1:refund
+Content-Type: application/json
+
+{ "reason": "อยากได้เงินคืน" }
+
+?? status == 422
+?? js response.parsedBody.detail.startsWith("Refund rejected: Bought ") == true
+
+### UC-02 (demo) Somchai ซื้อเกม 3 วันนี้ → คาดหวัง 201
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/1/orders
+Content-Type: application/json
+
+{ "gameIds": [3] }
+
+?? status == 201
+
+### UC-04 Somchai เล่นเกม 3 เป็นเวลา 120 นาที → ไม่ใช่ refundable แล้ว คาดหวัง 200
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/1/game-list/3:play
+Content-Type: application/json
+
+{ "minutes": 120 }
+
+?? status == 200
+?? js response.parsedBody.playtimeMinutes == 120
+?? js response.parsedBody.isRefundable == false
+
+### UC-05 Somchai ขอคืนเงินเกม 3 (ซื้อวันนี้ แต่เล่นครบ 120 นาที) → ปฏิเสธ เล่นนานเกินไป คาดหวัง 422
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/1/game-list/3:refund
+Content-Type: application/json
+
+{}
+
+?? status == 422
+?? js response.parsedBody.detail.startsWith("Refund rejected:") == true
+
+### UC-05 ขอคืนเงินโดย reason ยาวเกิน 500 ตัวอักษร → ไม่ผ่าน validation คาดหวัง 400
+# @name longReason
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/1/game-list/3:refund
+Content-Type: application/json
+
+{ "reason": "{{'x'.repeat(501)}}" }
+
+?? status == 400
+
+### UC-05 ขอคืนเงินของลูกค้าที่ไม่มีอยู่จริง (id 999) → คาดหวัง 404
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/999/game-list/3:refund
+Content-Type: application/json
+
+{}
+
+?? status == 404
+
+### UC-05 ประวัติคำขอคืนเงินของ Malee (E12: อนุมัติ 1 รายการ เกม 5 เล่น 30 นาที) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/2/refund-requests
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.length == 1
+?? js response.parsedBody[0].status == Approved
+?? js response.parsedBody[0].gameId == 5
+?? js response.parsedBody[0].playtimeMinutes == 30
+
+### UC-05 ประวัติคำขอคืนเงินของ Somchai (E12: ถูกปฏิเสธ 2 รายการ ใหม่สุดก่อน คือเกม 3 แล้วเกม 1) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/1/refund-requests
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.length == 2
+?? js response.parsedBody[0].gameId == 3
+?? js response.parsedBody[0].status == Rejected
+?? js response.parsedBody[1].gameId == 1
+
+### UC-05 Malee ขอคืนเงินเกมใหม่ Tinker Teapot Tales (ซื้อไว้ 99.00 แม้ถูก unlist แล้ว) → คืน 99.00 คาดหวัง 200
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/2/game-list/{{addGame.id}}:refund
+Content-Type: application/json
+
+{ "reason": "ซื้อผิดเกม" }
+
+?? status == 200
+?? js response.parsedBody.amount == 99
+?? js response.parsedBody.balanceAfter == 1050
+
+### UC-13 Seller 2 ดูยอดขาย — Tinker Teapot Tales ขายได้ 1 ชุด ถูกคืน 1 ชุด รายได้สุทธิ 0.00 → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/sales
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.find(s => s.title == "Tinker Teapot Tales").unitsSold == 1
+?? js response.parsedBody.find(s => s.title == "Tinker Teapot Tales").unitsRefunded == 1
+?? js response.parsedBody.find(s => s.title == "Tinker Teapot Tales").revenue == 0

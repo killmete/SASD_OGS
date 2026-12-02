@@ -43,6 +43,7 @@ builder.Services.AddScoped<SellerGameService>();
 builder.Services.AddScoped<SellerSalesService>();
 builder.Services.AddScoped<InterestService>();
 builder.Services.AddScoped<RecommendationService>();
+builder.Services.AddScoped<RefundService>();
 
 // Errors: services throw ApiException(status, detail); ApiExceptionHandler writes it as ProblemDetails.
 // [ApiController] already returns 400 ValidationProblemDetails for malformed JSON / wrong types.

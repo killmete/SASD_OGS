@@ -66,7 +66,13 @@ public class SellerSalesApiTests
             Assert.Equal(1, row.GetProperty("unitsSold").GetInt32());
             Assert.Equal(0, row.GetProperty("unitsRefunded").GetInt32());
             Assert.Equal(120.00m, row.GetProperty("revenue").GetDecimal());
-            // TODO(S5): once E11 refund exists, refund this game and assert unitsSold 1, unitsRefunded 1, revenue 0.00.
+            var refund = await client.PostAsJsonAsync($"/api/customers/1/game-list/{id}:refund", new { reason = "sales test" }, Ct);
+            Assert.Equal(HttpStatusCode.OK, refund.StatusCode);
+            var afterRefund = await client.GetFromJsonAsync<JsonElement>("/api/sellers/2/sales", Ct);
+            var refundedRow = afterRefund.EnumerateArray().Single(s => s.GetProperty("gameId").GetInt32() == id);
+            Assert.Equal(1, refundedRow.GetProperty("unitsSold").GetInt32());
+            Assert.Equal(1, refundedRow.GetProperty("unitsRefunded").GetInt32());
+            Assert.Equal(0.00m, refundedRow.GetProperty("revenue").GetDecimal());
             var seller1 = await client.GetFromJsonAsync<JsonElement>("/api/sellers/1/sales", Ct);
             Assert.DoesNotContain(id, seller1.EnumerateArray().Select(s => s.GetProperty("gameId").GetInt32()));
         }
