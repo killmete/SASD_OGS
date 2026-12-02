@@ -1,0 +1,7 @@
+@GameStore.DomainLayer_HostAddress = http://localhost:5080
+
+### S0 เช็กว่า API ขึ้นแล้ว — ดึง OpenAPI document → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+?? status == 200

@@ -34,7 +34,19 @@ not the newer 11.x ones.
 | Diagrams | @mermaid-js/mermaid-cli | 12.2.0 |
 
 ## How to run
-_Filled in during slice S0._
+Needs: .NET SDK 10, Node.js (for the `.http` runner), PostgreSQL 18 installed locally on `localhost:5432`.
+
+1. Create `src/GameStore.DomainLayer/appsettings.Development.local.json` (git-ignored) with your local password:
+   ```json
+   { "ConnectionStrings": { "GameStore": "Host=localhost;Port=5432;Database=gamestore;Username=postgres;Password=<your password>" } }
+   ```
+2. `dotnet tool restore` (installs the local `dotnet-ef` tool)
+3. `dotnet ef database update --project src/GameStore.DataAccessLayer --startup-project src/GameStore.DomainLayer`
+   (creates the `gamestore` database, all tables and the seed data)
+4. `dotnet run --project src/GameStore.DomainLayer` → API on http://localhost:5080, Scalar UI at http://localhost:5080/scalar
+5. Demo: open `src/GameStore.DomainLayer/GameStore.DomainLayer.http` in Visual Studio and send the requests in order,
+   or run them all: `npx httpyac send src/GameStore.DomainLayer/GameStore.DomainLayer.http --all`
+6. Tests: `dotnet test`
 
 ## Repository layout
 See `CLAUDE.md` (layer map) and `PROMPT.md` §3.

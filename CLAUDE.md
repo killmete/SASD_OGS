@@ -27,6 +27,7 @@ The full brief is in `PROMPT.md`; current state is in `docs/progress.md`.
 | `src/GameStore.DomainLayer/Services` | Domain | Business rules (purchase, game list, refund, search, seller) |
 | `src/GameStore.DomainLayer/Bank` | Domain | Simulated bank: `IBankService` + `SimulatedBankService` |
 | `src/GameStore.DomainLayer/Dtos` | Domain | Request/response records |
+| `src/GameStore.DomainLayer/Errors` | Domain | `ApiException` (status + message) and the one handler that turns it into ProblemDetails |
 | `src/GameStore.DataAccessLayer/Entities` | Data Access | One class per table |
 | `src/GameStore.DataAccessLayer/GameStoreDbContext.cs` | Data Access | Mappings, constraints, seed data |
 | `tests/GameStore.Tests` | Tests | xUnit business-rule tests |
@@ -52,8 +53,9 @@ The full brief is in `PROMPT.md`; current state is in `docs/progress.md`.
 Only the lead runs `git commit` / `git push`. If you need a change outside your files, say so in your final reply.
 
 ## Commands (PowerShell or bash, from the repo root)
-- Database: local PostgreSQL 18 on `localhost:5432` (no Docker). Connection string in
-  `src/GameStore.DomainLayer/appsettings.Development.json` (`ConnectionStrings:GameStore`).
+- Database: local PostgreSQL 18 on `localhost:5432` (no Docker). Real connection string (`ConnectionStrings:GameStore`) in the
+  git-ignored `src/GameStore.DomainLayer/appsettings.Development.local.json`; the committed `appsettings.Development.json` has a placeholder.
+- API port: `http://localhost:5080`. Never leave an API process running after a check: it locks `bin/` for every build.
 - dotnet-ef: `dotnet tool restore` (local tool manifest `.config/dotnet-tools.json`).
 - Add migration: `dotnet ef migrations add <Name> --project src/GameStore.DataAccessLayer --startup-project src/GameStore.DomainLayer`
 - Apply migrations: `dotnet ef database update --project src/GameStore.DataAccessLayer --startup-project src/GameStore.DomainLayer`
