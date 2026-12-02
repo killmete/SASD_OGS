@@ -214,3 +214,225 @@ GET {{GameStore.DomainLayer_HostAddress}}/api/customers/999/game-list
 Accept: application/json
 
 ?? status == 404
+
+# ============================================================
+# S3 Seller (O1): Copper Kettle Games (seller 2) เพิ่มเกม → publish → ขาย → unlist → ดูยอดขาย
+# ============================================================
+
+### UC-11 Seller 2 ดูเกมของตัวเองทุกสถานะ (มีเกม 17 Unlisted และ 18 Draft) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/games
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.length == 9
+
+### UC-11 Seller 2 เพิ่มเกมใหม่ "Tinker Teapot Tales" ราคา 99.00 → สถานะ Draft คาดหวัง 201
+# @name addGame
+POST {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/games
+Content-Type: application/json
+
+{ "title": "Tinker Teapot Tales", "description": "Cozy puzzle adventure", "price": 99.00, "releaseDate": "2026-12-03", "genreIds": [4, 6] }
+
+?? status == 201
+?? js response.parsedBody.status == Draft
+
+### UC-01 ค้นหา "teapot" → เกมยังเป็น Draft จึงต้องไม่เจอ (body เป็น array ว่าง) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/games?search=teapot
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.length == 0
+
+### UC-12 Seller 2 publish เกมใหม่ (Draft → OnSale) → คาดหวัง 200
+POST {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/games/{{addGame.id}}:publish
+
+?? status == 200
+?? js response.parsedBody.status == OnSale
+
+### UC-01 ค้นหา "teapot" อีกครั้ง → ตอนนี้ต้องเจอเกมใหม่ 1 เกม → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/games?search=teapot
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.length == 1
+?? js response.parsedBody[0].title == Tinker Teapot Tales
+
+### UC-02 Malee (เหลือ 160.00 หลังซื้อเกม 5) ซื้อเกมใหม่ราคา 99.00 → เหลือ 61.00 คาดหวัง 201
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/2/orders
+Content-Type: application/json
+
+{ "gameIds": [{{addGame.id}}] }
+
+?? status == 201
+?? js response.parsedBody.totalAmount == 99
+
+### UC-12 (D11) Seller 2 ลดราคาเกมใหม่เป็น 79.00 หลังมีคนซื้อแล้ว (แก้ราคาได้ทุกสถานะ ไม่เปลี่ยนสถานะ) → คาดหวัง 200
+PUT {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/games/{{addGame.id}}
+Content-Type: application/json
+
+{ "title": "Tinker Teapot Tales", "description": "Cozy puzzle adventure", "price": 79.00, "releaseDate": "2026-12-03", "genreIds": [4, 6] }
+
+?? status == 200
+?? js response.parsedBody.price == 79
+?? js response.parsedBody.status == OnSale
+
+### UC-07 (D11) ประวัติการซื้อของ Malee — ออเดอร์เกมใหม่ยังแสดง unitPrice 99 (ราคาที่จ่ายจริง ไม่ใช่ 79) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/2/orders
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.flatMap(o => o.items).find(i => i.title == "Tinker Teapot Tales").unitPrice == 99
+
+### UC-12 Seller 2 unlist เกมใหม่ (OnSale → Unlisted) → คาดหวัง 200
+POST {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/games/{{addGame.id}}:unlist
+
+?? status == 200
+?? js response.parsedBody.status == Unlisted
+
+### UC-01 ค้นหา "teapot" หลัง unlist → ไม่เจอในร้านแล้ว → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/games?search=teapot
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.length == 0
+
+### UC-03 Malee ยังมีเกมที่ถูก unlist ใน Game List (D12: ซื้อแล้วยังเป็นเจ้าของ) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/2/game-list
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.length == 2
+
+### UC-13 Seller 2 ดูยอดขายต่อเกม (เกมใหม่ขายได้ 1 ชุด รายได้ 99.00 ตามราคาที่ลูกค้าจ่าย ไม่ใช่ 79) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/sales
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.find(s => s.title == "Tinker Teapot Tales").unitsSold == 1
+?? js response.parsedBody.find(s => s.title == "Tinker Teapot Tales").revenue == 99
+
+### UC-11 Seller 2 เพิ่มเกมที่ยังไม่มีแนวเกม (genreIds ว่าง) → เก็บเป็น Draft ได้ คาดหวัง 201
+# @name noGenreGame
+POST {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/games
+Content-Type: application/json
+
+{ "title": "Genreless Draft", "price": 50.00, "genreIds": [] }
+
+?? status == 201
+
+### UC-12 Seller 2 publish เกมที่ไม่มีแนวเกมเลย → ไม่อนุญาต คาดหวัง 422
+POST {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/games/{{noGenreGame.id}}:publish
+
+?? status == 422
+
+### UC-12 Seller 2 พยายาม publish เกม 1 ซึ่งเป็นของ Seller 1 → ไม่เจอเกม คาดหวัง 404
+POST {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/games/1:publish
+
+?? status == 404
+
+### UC-12 Seller 2 unlist เกม 18 ซึ่งเป็น Draft → เปลี่ยนสถานะผิดลำดับ คาดหวัง 422
+POST {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/games/18:unlist
+
+?? status == 422
+
+### UC-11 Seller 2 เพิ่มเกมราคา 0 → ไม่ผ่าน validation คาดหวัง 400
+POST {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/games
+Content-Type: application/json
+
+{ "title": "Free Game", "price": 0, "genreIds": [1] }
+
+?? status == 400
+
+### UC-11 เพิ่มเกมให้ Seller ที่ไม่มีอยู่จริง (id 999) → คาดหวัง 404
+POST {{GameStore.DomainLayer_HostAddress}}/api/sellers/999/games
+Content-Type: application/json
+
+{ "title": "Ghost Game", "price": 10.00, "genreIds": [1] }
+
+?? status == 404
+
+# ============================================================
+# S4 Interests + Recommendations (O2): Malee (customer 2) ตั้งความสนใจ → ดูเกมแนะนำ → เปลี่ยนความสนใจ → เกมแนะนำเปลี่ยน
+# ============================================================
+
+### UC-06 ดูความสนใจเริ่มต้นของ Malee (seed = แนว 1 และ 2) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/2
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.interestGenreIds.length == 2
+
+### UC-06 Malee ตั้งความสนใจใหม่เป็นแนว 1 (Action) และ 2 (RPG) → คาดหวัง 200
+PUT {{GameStore.DomainLayer_HostAddress}}/api/customers/2/interests
+Content-Type: application/json
+
+{ "genreIds": [1, 2] }
+
+?? status == 200
+?? js response.parsedBody.length == 2
+
+### UC-06 ดูเกมแนะนำของ Malee — ต้องมีเกม แนวตรงความสนใจ ไม่เกิน 10 เกม และไม่มีเกม 5 ที่ซื้อไปแล้ว → คาดหวัง 200
+# @name recommendationsBefore
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/2/recommended-games
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.length > 0
+?? js response.parsedBody.length <= 10
+?? js response.parsedBody.every(g => g.id != 5) == true
+
+### UC-06 Malee เปลี่ยนความสนใจเป็นแนว 4 (Puzzle) อย่างเดียว (แทนที่ทั้งชุด) → คาดหวัง 200
+PUT {{GameStore.DomainLayer_HostAddress}}/api/customers/2/interests
+Content-Type: application/json
+
+{ "genreIds": [4] }
+
+?? status == 200
+?? js response.parsedBody.length == 1
+?? js response.parsedBody[0].id == 4
+
+### UC-06 ดูเกมแนะนำอีกครั้ง — ทุกเกมต้องเป็นแนว Puzzle และชุดเกมต่างจากเดิม → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/2/recommended-games
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.length > 0
+?? js response.parsedBody.every(g => g.genres.includes("Puzzle")) == true
+?? js response.parsedBody.map(g => g.id).join() != recommendationsBefore.map(g => g.id).join()
+
+### UC-06 ตั้งความสนใจโดยส่งแนวซ้ำกัน (genreIds [1, 1]) → คาดหวัง 400
+PUT {{GameStore.DomainLayer_HostAddress}}/api/customers/2/interests
+Content-Type: application/json
+
+{ "genreIds": [1, 1] }
+
+?? status == 400
+
+### UC-06 ตั้งความสนใจเป็นแนวที่ไม่มีอยู่จริง (999) → คาดหวัง 400
+PUT {{GameStore.DomainLayer_HostAddress}}/api/customers/2/interests
+Content-Type: application/json
+
+{ "genreIds": [999] }
+
+?? status == 400
+
+### UC-06 ดูเกมแนะนำของลูกค้าที่ไม่มีอยู่จริง (id 999) → คาดหวัง 404
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/999/recommended-games
+Accept: application/json
+
+?? status == 404
+
+### UC-06 Malee ล้างความสนใจทั้งหมด (genreIds ว่าง) → เกมแนะนำเป็น array ว่าง คาดหวัง 200
+PUT {{GameStore.DomainLayer_HostAddress}}/api/customers/2/interests
+Content-Type: application/json
+
+{ "genreIds": [] }
+
+?? status == 200
+
+### UC-06 ดูเกมแนะนำหลังล้างความสนใจ → [] คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/2/recommended-games
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody.length == 0

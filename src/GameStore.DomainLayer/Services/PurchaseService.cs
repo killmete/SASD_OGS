@@ -1,4 +1,4 @@
-// Domain Layer (service): buying games all-or-nothing and the order history (UC-02, UC-07).
+// Domain Layer (service): buying games all-or-nothing (UC-02). The order history is in OrderHistoryService.
 using System.Globalization;
 using GameStore.DataAccessLayer;
 using GameStore.DataAccessLayer.Entities;
@@ -84,30 +84,6 @@ public class PurchaseService(GameStoreDbContext db, IBankService bank, TimeProvi
         await transaction.CommitAsync();
 
         return ToOrderDto(order, games, balanceAfter);
-    }
-
-    /// <summary>Order history of the customer, newest first, with the price paid and refund time of each item (E08).</summary>
-    public async Task<List<OrderDto>> GetOrdersAsync(int customerId)
-    {
-        bool customerExists = await db.Customers.AnyAsync(c => c.Id == customerId);
-        if (!customerExists)
-        {
-            throw ApiException.NotFound($"Customer {customerId} not found");
-        }
-
-        return await db.Orders.AsNoTracking()
-            .Where(o => o.CustomerId == customerId)
-            .OrderByDescending(o => o.OrderedAt)
-            .ThenByDescending(o => o.Id)
-            .Select(o => new OrderDto(
-                o.Id,
-                o.OrderedAt,
-                o.TotalAmount,
-                o.Items.OrderBy(i => i.Id)
-                    .Select(i => new OrderItemDto(i.Id, i.GameId, i.Game!.Title, i.UnitPrice, i.RefundedAt))
-                    .ToList(),
-                null)) // balanceAfter is only shown right after a purchase
-            .ToListAsync();
     }
 
     // UC-02 2c/2d: every id must exist (404), then every game must be OnSale (422). Returned in request order.

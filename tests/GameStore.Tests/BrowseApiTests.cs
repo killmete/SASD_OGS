@@ -30,7 +30,8 @@ public class BrowseApiTests
         // Page 1 holds 20 rows, so all 16 on-sale seed games fit on it.
         var games = await client.GetFromJsonAsync<JsonElement>("/api/games", TestContext.Current.CancellationToken);
 
-        var ids = games.EnumerateArray().Select(g => g.GetProperty("id").GetInt32()).ToList();
+        // Count only seeded ids (1-18): seller tests add new games (and take them off sale again), this keeps the test robust.
+        var ids = games.EnumerateArray().Select(g => g.GetProperty("id").GetInt32()).Where(id => id <= 18).ToList();
         Assert.Equal(16, ids.Count);
         Assert.DoesNotContain(17, ids); // Unlisted
         Assert.DoesNotContain(18, ids); // Draft

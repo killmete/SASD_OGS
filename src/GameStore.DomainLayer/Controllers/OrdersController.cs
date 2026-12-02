@@ -1,4 +1,4 @@
-// Domain Layer (REST API): buy games and order history (E07, E08). HTTP only; rules are in PurchaseService.
+// Domain Layer (REST API): buy games and order history (E07, E08). HTTP only; rules are in PurchaseService / OrderHistoryService.
 using GameStore.DomainLayer.Dtos;
 using GameStore.DomainLayer.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -7,7 +7,7 @@ namespace GameStore.DomainLayer.Controllers;
 
 [ApiController]
 [Route("api")]
-public class OrdersController(PurchaseService purchaseService) : ControllerBase
+public class OrdersController(PurchaseService purchaseService, OrderHistoryService orderHistoryService) : ControllerBase
 {
     /// <summary>E07: buy one or more games (debit + order + Game List, all-or-nothing). 201 Created. UC-02.</summary>
     [HttpPost("customers/{customerId}/orders")]
@@ -22,6 +22,6 @@ public class OrdersController(PurchaseService purchaseService) : ControllerBase
     [HttpGet("customers/{customerId}/orders")]
     public async Task<ActionResult<List<OrderDto>>> GetOrders(int customerId)
     {
-        return await purchaseService.GetOrdersAsync(customerId);
+        return await orderHistoryService.GetOrdersAsync(customerId);
     }
 }
