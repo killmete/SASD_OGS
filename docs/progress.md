@@ -1,36 +1,33 @@
 # Progress
 
-**Current phase:** Phase 2 design proposal done → **⛔ STOP: waiting for the team to approve or change decisions D1–D20 and
-answer open questions Q1–Q5** (see `docs/design/decisions.md`). Write no production code until the team answers.
+**Current phase:** Phase 3. S0, S1, S2 done → **✅ checkpoint: minimum requirements (R1, R2) done.** Next: **S3 Seller (O1)**,
+then S4 (search filters are already done in S1; interests + recommendations remain), then S5 Refunds.
 
-Time check: Phase 2 finished 2 Dec 2026 ~23:30. Feature freeze Thu 3 Dec 2026 22:00. Presentation Fri 4 Dec 13:00.
+Time check: S2 finished 3 Dec 2026 ~01:35. Feature freeze Thu 3 Dec 2026 22:00. Presentation Fri 4 Dec 13:00.
 
 ## Done
-- Phase 0: toolchain checked (.NET SDK 10.0.404, Node v26.14.0, git 2.56, PostgreSQL 18.7 local on :5432). Repo is a clone
-  of killmete/SASD_OGS. `.gitignore`, folder skeleton, 8 agent files, `.claude/settings.json`, `CLAUDE.md`, `README.md`,
-  `docs/ai-usage-log.md`, this file.
-- Phase 1: `docs/background-research.md` (Steam vs GOG, 11 references; GOG support pages 403 → some points "unverified").
-- Phase 2: `docs/design/*` (12 use cases + 5 next phase, 12 tables, 20 endpoints E01–E20, decisions D1–D20, all
-  *Proposed by AI*). Diagrams rendered to `docs/presentation/img/` (fallbacks; the team still exports the C4 from
-  playground.structurizr.com and the ERD from dbdiagram.io).
+- Phase 0–2: setup, background research, design (D1–D20 **Approved by team, 3 Dec 2026**).
+- S0: solution, DAL (12 tables, `InitialCreate` migration + seed), API skeleton (ProblemDetails, OpenAPI + Scalar on
+  http://localhost:5080), simulated bank, test project, `.http`. Lead added `nuget.config`, `.config/dotnet-tools.json`, `global.json`.
+- S1: E01–E04, E07, E08, E19, E20 (browse, buy all-or-nothing, order history, bank demo).
+- S2: E09, E10 (Game List, play) + `Services/RefundRule.cs` (pure rule, already used for `isRefundable`).
+- Tests 46/46; httpyac 29/29 on a fresh DB; reviewer APPROVE for S0, S1, S2. `docs/code-walkthrough.md` covers S0–S2.
 
 ## Next
-1. Team answers approve/change per decision (D1–D20) and Q1–Q5.
-2. `architect` applies changes; lead sets each Status to *Approved by team (date)* / *Changed by team*; AI log row; design frozen.
-3. Phase 3, S0 (skeleton + InitialCreate migration + seed), then S1, S2, checkpoint, S3–S5.
+1. S3 Seller: E13–E18 (UC-11/12/13). PurchaseService is 204 lines: if S3 touches it, move `GetOrdersAsync` to an OrderHistoryService.
+2. S4: E05, E06 (interests, recommendations).
+3. S5: E11, E12 (refund). Refund must guard against a concurrent play (lock the row or conditional delete).
+4. Phase 4: slides, Q&A prep, demo script.
 
 ## Notes for the next session
-- `dotnet-ef` is not installed globally: S0 should add a local tool manifest (`dotnet new tool-manifest` + `dotnet tool install dotnet-ef --version 10.0.15`).
-- `psql` is not on PATH: use `"C:\Program Files\PostgreSQL\18\bin\psql.exe"`. The team gave the local postgres password
-  (default dev password). Keep it out of git: put the connection string in user secrets or
-  `appsettings.Development.local.json` (git-ignored), and commit only a placeholder.
-- No Docker and no Java: PlantUML renders via the public PlantUML server; Mermaid CLI for the rest. Testcontainers tests will be skipped.
-- Brief changes after approval: data-engineer price check `> 0` (if D16), new `refund_requests.playtime_minutes` (D7);
-  qa-engineer frozen-account refund/deposit test (if D13). Backend must prove `{id}:verb` routes work first thing in S1.
+- Local DB password is in the git-ignored `src/GameStore.DomainLayer/appsettings.Development.local.json` (never commit it).
+- Reset the demo DB: `dotnet ef database drop --force` then `dotnet ef database update` (both with `--project src/GameStore.DataAccessLayer --startup-project src/GameStore.DomainLayer`).
+- Tests use a separate DB `gamestore_test` (dropped + migrated once per run). DB tests are in one `[Collection("Database")]`.
+- Subagents must stop any API they start (port 5080), or `bin/` is locked for every build.
+- `psql`: `"C:\Program Files\PostgreSQL\18\bin\psql.exe"`. No Docker, no Java.
 
-## Open questions for the team
-- Q1 Recommendations from chosen interests (proposed) or from genres of owned games?
-- Q2 Price > 0 (no free games) OK?
-- Q3 Frozen account blocks refunds too (proposed), or allow credit into a frozen account?
-- Q4 Rejected refund returns 422 with a saved Rejected row (proposed), or 200 with status "Rejected"?
-- Q5 Recommendations with no interests: empty list (proposed) or best sellers?
+## Open questions for the team (batched at the S2 checkpoint)
+- T1 Deposit (E20) has no upper limit: a huge amount overflows numeric(12,2) → 500. Proposal: 400 above 1,000,000.00.
+- T2 rest-api.md clarifications (code already does this): E07 `Location` = the orders list; validation order 400 → 404 → 422 not on sale → 409 → 422 bank; extra 400 texts on E02/E10/E20 (page ≥ 1, no negative prices, minutes 1–1440, ≤ 2 decimals); search treats `%` `_` literally.
+- T3 rest-api.md example values don't match the seed, and its header still says "waiting for approval" → architect fixes.
+- T4 UC-02 4.4a: in a double-click with a balance that covers only one copy, the second request may get 422 (insufficient funds) instead of 409. Money is still safe. Add one sentence to the use case?

@@ -3,16 +3,16 @@ namespace GameStore.DataAccessLayer.Entities;
 
 public class BankTransaction
 {
-    /// Identity primary key.
+    /// <summary>Identity primary key.</summary>
     public int Id { get; set; }
-    /// Account the money moved in (FK to bank_accounts).
+    /// <summary>Account the money moved in (FK to bank_accounts).</summary>
     public string AccountNo { get; set; } = "";
-    /// Direction of money: Debit = out, Credit = in.
+    /// <summary>Direction of money: Debit = out, Credit = in.</summary>
     public BankTransactionType Type { get; set; }
-    /// Amount in THB, always positive; direction comes from Type.
+    /// <summary>Amount in THB, always positive; direction comes from Type.</summary>
     public decimal Amount { get; set; }
-    /// Source text: ORDER-{orderId}, REFUND-{refundRequestId} or DEPOSIT (not a FK).
+    /// <summary>Source text: ORDER-{orderId}, REFUND-{refundRequestId} or DEPOSIT (not a FK).</summary>
     public string Reference { get; set; } = "";
-    /// When the money moved (UTC).
+    /// <summary>When the money moved (UTC).</summary>
     public DateTime CreatedAt { get; set; }
 }

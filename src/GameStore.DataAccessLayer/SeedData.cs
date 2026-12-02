@@ -10,7 +10,8 @@ public static class SeedData
     private static DateTime Utc(int year, int month, int day, int hour = 3) =>
         new DateTime(year, month, day, hour, 0, 0, DateTimeKind.Utc);
 
-    /// Adds all seed rows to the model (called from OnModelCreating).
+    // Npgsql migrations reset identity sequences after HasData (setval), so the first real order gets id 2 and does not collide.
+    /// <summary>Adds all seed rows to the model (called from OnModelCreating).</summary>
     public static void Apply(ModelBuilder b)
     {
         SeedBank(b);

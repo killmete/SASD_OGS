@@ -3,16 +3,17 @@ namespace GameStore.DataAccessLayer.Entities;
 
 public class Customer
 {
-    /// Identity primary key, used in URLs (D1).
+    /// <summary>Identity primary key, used in URLs (D1).</summary>
     public int Id { get; set; }
-    /// Name shown in the store.
+    /// <summary>Name shown in the store.</summary>
     public string DisplayName { get; set; } = "";
-    /// Unique email (not used for login yet).
+    /// <summary>Unique email (not used for login yet).</summary>
     public string Email { get; set; } = "";
-    /// Bank account debited on purchase and credited on refund (FK to bank_accounts).
+    /// <summary>Bank account debited on purchase and credited on refund (FK to bank_accounts).</summary>
     public string BankAccountNo { get; set; } = "";
-    /// Registration time (UTC).
+    /// <summary>Registration time (UTC).</summary>
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>Navigation: related BankAccount row (not a column).</summary>
     public BankAccount? BankAccount { get; set; }
 }

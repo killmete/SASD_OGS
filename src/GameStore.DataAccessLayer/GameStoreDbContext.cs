@@ -23,7 +23,7 @@ public class GameStoreDbContext : DbContext
     public DbSet<GameListEntry> GameListEntries => Set<GameListEntry>();
     public DbSet<RefundRequest> RefundRequests => Set<RefundRequest>();
 
-    /// Maps entities to the snake_case tables of docs/design/erd.dbml and adds seed data.
+    /// <summary>Maps entities to the snake_case tables of docs/design/erd.dbml and adds seed data.</summary>
     protected override void OnModelCreating(ModelBuilder b)
     {
         // ===== bank_accounts =====
@@ -113,6 +113,7 @@ public class GameStoreDbContext : DbContext
             e.HasKey(x => new { x.GameId, x.GenreId });
             e.Property(x => x.GameId).HasColumnName("game_id");
             e.Property(x => x.GenreId).HasColumnName("genre_id");
+            // Cascade (unlike the other FKs): join rows are replaced as a whole set by PUT interests / seller game edits; nothing deletes games or customers.
             e.HasOne(x => x.Game).WithMany(g => g.GameGenres).HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Genre).WithMany().HasForeignKey(x => x.GenreId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -124,6 +125,7 @@ public class GameStoreDbContext : DbContext
             e.HasKey(x => new { x.CustomerId, x.GenreId });
             e.Property(x => x.CustomerId).HasColumnName("customer_id");
             e.Property(x => x.GenreId).HasColumnName("genre_id");
+            // Cascade (unlike the other FKs): join rows are replaced as a whole set by PUT interests / seller game edits; nothing deletes games or customers.
             e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Genre).WithMany().HasForeignKey(x => x.GenreId).OnDelete(DeleteBehavior.Restrict);
         });

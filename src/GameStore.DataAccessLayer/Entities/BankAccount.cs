@@ -3,12 +3,12 @@ namespace GameStore.DataAccessLayer.Entities;
 
 public class BankAccount
 {
-    /// Account number entered manually, text like 123-4-56789-0 (PK, not generated).
+    /// <summary>Account number entered manually, text like 123-4-56789-0 (PK, not generated).</summary>
     public string AccountNo { get; set; } = "";
-    /// Owner name as the bank knows it.
+    /// <summary>Owner name as the bank knows it.</summary>
     public string OwnerName { get; set; } = "";
-    /// Current balance in THB, never negative.
+    /// <summary>Current balance in THB, never negative.</summary>
     public decimal Balance { get; set; }
-    /// True = account frozen: no debit and no credit (D13).
+    /// <summary>True = account frozen: no debit and no credit (D13).</summary>
     public bool IsFrozen { get; set; }
 }

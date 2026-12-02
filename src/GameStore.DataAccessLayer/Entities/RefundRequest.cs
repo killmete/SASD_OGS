@@ -3,20 +3,21 @@ namespace GameStore.DataAccessLayer.Entities;
 
 public class RefundRequest
 {
-    /// Identity primary key, used in bank reference REFUND-{id}.
+    /// <summary>Identity primary key, used in bank reference REFUND-{id}.</summary>
     public int Id { get; set; }
-    /// Purchase being refunded (FK to order_items); several rejected requests allowed.
+    /// <summary>Purchase being refunded (FK to order_items); several rejected requests allowed.</summary>
     public int OrderItemId { get; set; }
-    /// When requested (UTC); the "now" used to judge the rules.
+    /// <summary>When requested (UTC); the "now" used to judge the rules.</summary>
     public DateTime RequestedAt { get; set; }
-    /// Reason from the customer; null = none given.
+    /// <summary>Reason from the customer; null = none given.</summary>
     public string? Reason { get; set; }
-    /// Snapshot of playtime minutes when requested (D7).
+    /// <summary>Snapshot of playtime minutes when requested (D7).</summary>
     public int PlaytimeMinutes { get; set; }
-    /// Approved or Rejected (no Pending, D6).
+    /// <summary>Approved or Rejected (no Pending, D6).</summary>
     public RefundStatus Status { get; set; }
-    /// Why the system decided this, same text the API returns.
+    /// <summary>Why the system decided this, same text the API returns.</summary>
     public string DecisionNote { get; set; } = "";
 
+    /// <summary>Navigation: related OrderItem row (not a column).</summary>
     public OrderItem? OrderItem { get; set; }
 }

@@ -1,7 +1,216 @@
 @GameStore.DomainLayer_HostAddress = http://localhost:5080
 
+# ============================================================
+# GameStore demo script (เดโมแทน UI)
+# รันจาก repo root:  npx -y httpyac@6.16.7 send src/GameStore.DomainLayer/GameStore.DomainLayer.http --all
+# สคริปต์นี้ออกแบบให้รันบนฐานข้อมูลที่ "เพิ่ง migrate ใหม่" เพราะมีการเติมเงิน/ซื้อเกมของ Malee (state เปลี่ยน)
+# วิธีรีเซ็ต DB ก่อนเดโมทุกครั้ง (จาก repo root):
+#   dotnet ef database drop --force --project src/GameStore.DataAccessLayer --startup-project src/GameStore.DomainLayer
+#   dotnet ef database update --project src/GameStore.DataAccessLayer --startup-project src/GameStore.DomainLayer
+# แล้วสั่ง API:  dotnet run --project src/GameStore.DomainLayer   (ฟังที่ port 5080)
+# ============================================================
+
 ### S0 เช็กว่า API ขึ้นแล้ว — ดึง OpenAPI document → คาดหวัง 200
 GET {{GameStore.DomainLayer_HostAddress}}/openapi/v1.json
 Accept: application/json
 
 ?? status == 200
+
+### UC-01 ดูรายการแนวเกม (genres) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/genres
+Accept: application/json
+
+?? status == 200
+
+### UC-01 เปิดดูรายการเกมที่ขายอยู่ทั้งหมด (OnSale เท่านั้น ไม่มีเกม Draft/Unlisted) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/games
+Accept: application/json
+
+?? status == 200
+
+### UC-01 ค้นหาเกมด้วยคำว่า lantern (ไม่สนตัวพิมพ์เล็กใหญ่) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/games?search=LANTERN
+Accept: application/json
+
+?? status == 200
+
+### UC-01 กรองเกมตามแนว Puzzle (genreId=4) และราคาไม่เกิน 300 → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/games?genreId=4&maxPrice=300
+Accept: application/json
+
+?? status == 200
+
+### UC-01 ค้นหาด้วยช่วงราคาที่ผิด (minPrice มากกว่า maxPrice) → คาดหวัง 400
+GET {{GameStore.DomainLayer_HostAddress}}/api/games?minPrice=500&maxPrice=100
+Accept: application/json
+
+?? status == 400
+
+### UC-01 ดูรายละเอียดเกม 5 (Ember Blade Chronicles ราคา 890) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/games/5
+Accept: application/json
+
+?? status == 200
+
+### UC-01 ดูรายละเอียดเกม 18 ซึ่งเป็น Draft (ลูกค้าต้องมองไม่เห็น) → คาดหวัง 404
+GET {{GameStore.DomainLayer_HostAddress}}/api/games/18
+Accept: application/json
+
+?? status == 404
+
+### UC-06 ดูข้อมูลลูกค้า Malee (id 2) และเลขบัญชี 234-5-67890-1 → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/2
+Accept: application/json
+
+?? status == 200
+
+### UC-02 ดูยอดเงินบัญชีของ Malee ก่อนซื้อ (เริ่มต้น 50.00) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/bank/accounts/234-5-67890-1
+Accept: application/json
+
+?? status == 200
+
+### E19 ดูบัญชีที่ไม่มีอยู่จริง → คาดหวัง 404
+GET {{GameStore.DomainLayer_HostAddress}}/api/bank/accounts/000-0-00000-0
+Accept: application/json
+
+?? status == 404
+
+### E07 ซื้อเกมโดยส่ง gameIds ว่าง → คาดหวัง 400
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/2/orders
+Content-Type: application/json
+
+{ "gameIds": [] }
+
+?? status == 400
+
+### E07 ซื้อเกมที่ไม่มีอยู่จริง (เกม 999) → คาดหวัง 404
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/2/orders
+Content-Type: application/json
+
+{ "gameIds": [999] }
+
+?? status == 404
+
+### UC-02 ซื้อเกม — Malee ซื้อเกม 5 (890) แต่มีเงิน 50 → เงินไม่พอ คาดหวัง 422
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/2/orders
+Content-Type: application/json
+
+{ "gameIds": [5] }
+
+?? status == 422
+
+### E20 เติมเงินจำนวน 0 → ไม่ผ่าน validation คาดหวัง 400
+POST {{GameStore.DomainLayer_HostAddress}}/api/bank/accounts/234-5-67890-1:deposit
+Content-Type: application/json
+
+{ "amount": 0 }
+
+?? status == 400
+
+### E20 เติมเงินเข้าบัญชีที่ถูกอายัด (345-6-78901-2 ของ Preecha) → คาดหวัง 422
+POST {{GameStore.DomainLayer_HostAddress}}/api/bank/accounts/345-6-78901-2:deposit
+Content-Type: application/json
+
+{ "amount": 100.00 }
+
+?? status == 422
+
+### UC-02 (demo) เติมเงินเข้าบัญชี Malee 1000.00 → คาดหวัง 200
+POST {{GameStore.DomainLayer_HostAddress}}/api/bank/accounts/234-5-67890-1:deposit
+Content-Type: application/json
+
+{ "amount": 1000.00 }
+
+?? status == 200
+
+### UC-02 ซื้อเกม — Malee ซื้อเกม 5 อีกครั้งหลังเติมเงิน → คาดหวัง 201
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/2/orders
+Content-Type: application/json
+
+{ "gameIds": [5] }
+
+?? status == 201
+
+### UC-03 ดู Game List ของ Malee หลังซื้อ (มีเกม 5, เล่น 0 นาที, ยังขอคืนเงินได้) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/2/game-list
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody[0].isRefundable == true
+
+### UC-04 Malee เล่นเกม 5 เป็นเวลา 30 นาที → playtimeMinutes 30, isRefundable ยัง true คาดหวัง 200
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/2/game-list/5:play
+Content-Type: application/json
+
+{ "minutes": 30 }
+
+?? status == 200
+?? js response.parsedBody.playtimeMinutes == 30
+?? js response.parsedBody.isRefundable == true
+
+### UC-03 ดู Game List ของ Somchai — เกม 1 ซื้อเมื่อ 10 พ.ย. 2026 เกิน 14 วันแล้ว จึงขอคืนเงินไม่ได้ (isRefundable false) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/1/game-list
+Accept: application/json
+
+?? status == 200
+?? js response.parsedBody[0].gameId == 1
+?? js response.parsedBody[0].isRefundable == false
+
+### UC-04 Malee เล่นเกม 1 ที่ตัวเองไม่ได้เป็นเจ้าของ → คาดหวัง 404
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/2/game-list/1:play
+Content-Type: application/json
+
+{ "minutes": 10 }
+
+?? status == 404
+
+### UC-07 ดูประวัติการซื้อของ Malee (มีออเดอร์เกม 5 ยอด 890.00) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/2/orders
+Accept: application/json
+
+?? status == 200
+
+### UC-02 ดูบัญชี Malee หลังซื้อ (มีรายการ Debit ORDER-n และยอดเหลือ 160.00) → คาดหวัง 200
+GET {{GameStore.DomainLayer_HostAddress}}/api/bank/accounts/234-5-67890-1
+Accept: application/json
+
+?? status == 200
+
+### UC-02 ซื้อเกมซ้ำ — Somchai (id 1) มีเกม 1 อยู่แล้ว → ไม่ตัดเงิน คาดหวัง 409
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/1/orders
+Content-Type: application/json
+
+{ "gameIds": [1] }
+
+?? status == 409
+
+### UC-02 ซื้อเกมที่เป็น Draft (เกม 18) → ซื้อไม่ได้ คาดหวัง 422
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/1/orders
+Content-Type: application/json
+
+{ "gameIds": [18] }
+
+?? status == 422
+
+### UC-02 ซื้อเกม — Preecha (id 3) บัญชีถูกอายัด (frozen) → คาดหวัง 422
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/3/orders
+Content-Type: application/json
+
+{ "gameIds": [2] }
+
+?? status == 422
+
+### E10 เล่นเกมโดยส่ง minutes = 0 → ไม่ผ่าน validation คาดหวัง 400
+POST {{GameStore.DomainLayer_HostAddress}}/api/customers/1/game-list/1:play
+Content-Type: application/json
+
+{ "minutes": 0 }
+
+?? status == 400
+
+### E09 ดู Game List ของลูกค้าที่ไม่มีอยู่จริง (id 999) → คาดหวัง 404
+GET {{GameStore.DomainLayer_HostAddress}}/api/customers/999/game-list
+Accept: application/json
+
+?? status == 404

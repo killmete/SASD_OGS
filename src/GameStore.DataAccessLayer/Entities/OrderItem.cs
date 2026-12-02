@@ -3,17 +3,19 @@ namespace GameStore.DataAccessLayer.Entities;
 
 public class OrderItem
 {
-    /// Identity primary key.
+    /// <summary>Identity primary key.</summary>
     public int Id { get; set; }
-    /// Order this item belongs to (FK); unique with GameId.
+    /// <summary>Order this item belongs to (FK); unique with GameId.</summary>
     public int OrderId { get; set; }
-    /// Game bought (FK to games).
+    /// <summary>Game bought (FK to games).</summary>
     public int GameId { get; set; }
-    /// THB actually paid, copied from games.price at purchase; refunds return this amount.
+    /// <summary>THB actually paid, copied from games.price at purchase; refunds return this amount.</summary>
     public decimal UnitPrice { get; set; }
-    /// When the refund succeeded; null = not refunded.
+    /// <summary>When the refund succeeded; null = not refunded.</summary>
     public DateTime? RefundedAt { get; set; }
 
+    /// <summary>Navigation: related Order row (not a column).</summary>
     public Order? Order { get; set; }
+    /// <summary>Navigation: related Game row (not a column).</summary>
     public Game? Game { get; set; }
 }

@@ -14,6 +14,7 @@ public class SimulatedBankService(GameStoreDbContext db, TimeProvider time) : IB
     /// <summary>Takes money out with one conditional UPDATE, then writes a Debit row.</summary>
     public async Task<BankResult> DebitAsync(string accountNo, decimal amount, string reference)
     {
+        EnsureCallerTransaction();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);
 
         // One SQL statement: UPDATE ... SET balance = balance - amount WHERE balance >= amount AND NOT is_frozen.
@@ -34,6 +35,7 @@ public class SimulatedBankService(GameStoreDbContext db, TimeProvider time) : IB
     /// <summary>Puts money in with one conditional UPDATE (blocked when frozen), then writes a Credit row.</summary>
     public async Task<BankResult> CreditAsync(string accountNo, decimal amount, string reference)
     {
+        EnsureCallerTransaction();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);
 
         int updatedRows = await db.BankAccounts
@@ -75,6 +77,16 @@ public class SimulatedBankService(GameStoreDbContext db, TimeProvider time) : IB
         return new BankAccountDto(account.AccountNo, account.OwnerName, account.Balance, account.IsFrozen, transactionDtos);
     }
 
+    // Without the caller's transaction the UPDATE would commit on its own and could not be rolled back
+    // together with the order or refund, so fail loudly instead (programming error, not a user error).
+    private void EnsureCallerTransaction()
+    {
+        if (db.Database.CurrentTransaction == null)
+        {
+            throw new InvalidOperationException("Open a database transaction before calling DebitAsync/CreditAsync.");
+        }
+    }
+
     // The UPDATE changed 0 rows; read the account once to tell the caller why.
     private async Task<BankResult> FindFailureReasonAsync(string accountNo)
     {
@@ -88,6 +100,7 @@ public class SimulatedBankService(GameStoreDbContext db, TimeProvider time) : IB
     }
 
     // Every money movement leaves a bank_transactions row. SaveChanges joins the caller's open transaction.
+    // Note: the DbContext is shared, so this SaveChangesAsync also saves any pending changes the caller has added.
     private async Task AddTransactionAsync(string accountNo, BankTransactionType type, decimal amount, string reference)
     {
         db.BankTransactions.Add(new BankTransaction

@@ -3,16 +3,26 @@ using System.Text.Json.Serialization;
 using GameStore.DataAccessLayer;
 using GameStore.DomainLayer.Bank;
 using GameStore.DomainLayer.Errors;
+using GameStore.DomainLayer.Services;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// The real local connection string lives in this git-ignored file, so the password never goes into git.
-builder.Configuration.AddJsonFile("appsettings.Development.local.json", optional: true, reloadOnChange: true);
+if (builder.Environment.IsDevelopment())
+{
+    // The real local connection string lives in this git-ignored file, so the password never goes into git.
+    builder.Configuration.AddJsonFile("appsettings.Development.local.json", optional: true, reloadOnChange: true);
+    // A file added last would override everything, so add environment variables and command-line args again:
+    // they must still win over files (e.g. ConnectionStrings__GameStore set in a shell or CI).
+    builder.Configuration.AddEnvironmentVariables();
+    builder.Configuration.AddCommandLine(args);
+}
 
 var connectionString = builder.Configuration.GetConnectionString("GameStore")
-    ?? throw new InvalidOperationException("Connection string 'GameStore' is missing (see appsettings.Development.json).");
+    ?? throw new InvalidOperationException(
+        "Connection string 'GameStore' is missing. Put it in src/GameStore.DomainLayer/appsettings.Development.local.json " +
+        "(git-ignored) or appsettings.Development.json; see README.md.");
 
 // Data Access Layer: the DbContext is the data access layer (no repositories).
 builder.Services.AddDbContext<GameStoreDbContext>(options => options.UseNpgsql(connectionString));
@@ -22,6 +32,12 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 // Domain Layer: simulated bank (D2). Scoped because it uses the scoped DbContext.
 builder.Services.AddScoped<IBankService, SimulatedBankService>();
+
+// Domain Layer services: one per area; scoped like the DbContext they use.
+builder.Services.AddScoped<GameSearchService>();
+builder.Services.AddScoped<PurchaseService>();
+builder.Services.AddScoped<BankDemoService>();
+builder.Services.AddScoped<GameListService>();
 
 // Errors: services throw ApiException(status, detail); ApiExceptionHandler writes it as ProblemDetails.
 // [ApiController] already returns 400 ValidationProblemDetails for malformed JSON / wrong types.

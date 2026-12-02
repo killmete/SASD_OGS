@@ -1,7 +1,10 @@
-// Domain Layer (DTOs): response records for the simulated bank endpoints (E19, E20).
+// Domain Layer (DTOs): request/response records for the simulated bank endpoints (E19, E20).
 using GameStore.DataAccessLayer.Entities;
 
 namespace GameStore.DomainLayer.Dtos;
+
+/// <summary>Body of :deposit (demo only). Amount must be &gt; 0 with at most 2 decimals.</summary>
+public record DepositRequest(decimal Amount);
 
 /// <summary>A bank account with its balance and the 10 latest transactions.</summary>
 public record BankAccountDto(
