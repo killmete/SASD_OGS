@@ -1,0 +1,79 @@
+' Design (Phase 2): GameStore use case diagram. PROPOSED BY AI, waiting for team approval.
+' Style follows the instructor's example: Kite = orange fill, Sea = blue fill,
+' Next phase = white fill with a blue outline, plus a legend.
+@startuml GameStoreUseCases
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Tahoma
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BorderColor #1F5FAD
+  ArrowColor #333333
+}
+
+actor "Customer" as Customer
+actor "Seller" as Seller
+actor "Admin\n(next phase)" as Admin
+
+rectangle "GameStore" {
+  ' ---- Kite level (summary) ----
+  usecase "UC-00\nShop for and own games" as UC00 #F5A04A;line:C46A10
+  usecase "UC-10\nSell games" as UC10 #F5A04A;line:C46A10
+
+  ' ---- Sea level (user goal) ----
+  usecase "UC-01\nBrowse and search games" as UC01 #8EC5F0;line:1F5FAD
+  usecase "UC-02\nBuy games" as UC02 #8EC5F0;line:1F5FAD
+  usecase "UC-03\nView Game List" as UC03 #8EC5F0;line:1F5FAD
+  usecase "UC-04\nPlay a game\n(simulated playtime)" as UC04 #8EC5F0;line:1F5FAD
+  usecase "UC-05\nRequest a refund" as UC05 #8EC5F0;line:1F5FAD
+  usecase "UC-06\nSet interests and\nsee recommended games" as UC06 #8EC5F0;line:1F5FAD
+  usecase "UC-07\nView order history" as UC07 #8EC5F0;line:1F5FAD
+  usecase "UC-11\nAdd a game" as UC11 #8EC5F0;line:1F5FAD
+  usecase "UC-12\nEdit, publish or\nunlist a game" as UC12 #8EC5F0;line:1F5FAD
+  usecase "UC-13\nView sales" as UC13 #8EC5F0;line:1F5FAD
+
+  ' ---- Next phase ----
+  usecase "UC-20\nRegister / log in (JWT)" as UC20 #FFFFFF;line:1F5FAD
+  usecase "UC-21\nManage wishlist" as UC21 #FFFFFF;line:1F5FAD
+  usecase "UC-22\nWrite a game review" as UC22 #FFFFFF;line:1F5FAD
+  usecase "UC-23\nApprove new games" as UC23 #FFFFFF;line:1F5FAD
+  usecase "UC-24\nSet discounts" as UC24 #FFFFFF;line:1F5FAD
+}
+
+actor "Simulated Bank\n<<system>>" as Bank
+
+' Primary actors
+Customer --> UC00
+Customer --> UC20
+Customer --> UC21
+Customer --> UC22
+Seller --> UC10
+Seller --> UC20
+Seller --> UC24
+Admin --> UC23
+
+' Kite level includes its Sea level use cases
+UC00 ..> UC01 : <<include>>
+UC00 ..> UC02 : <<include>>
+UC00 ..> UC03 : <<include>>
+UC00 ..> UC04 : <<include>>
+UC00 ..> UC05 : <<include>>
+UC00 ..> UC06 : <<include>>
+UC00 ..> UC07 : <<include>>
+UC10 ..> UC11 : <<include>>
+UC10 ..> UC12 : <<include>>
+UC10 ..> UC13 : <<include>>
+
+' Secondary actor
+UC02 --> Bank : Debit
+UC05 --> Bank : Credit
+
+legend right
+  |= Color |= Meaning |
+  |<#F5A04A>          | Kite level (summary use case) |
+  |<#8EC5F0>          | Sea level (user-goal use case) |
+  |<#FFFFFF>          | Next phase (white fill, blue outline) |
+endlegend
+
+@enduml

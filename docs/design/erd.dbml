@@ -1,0 +1,131 @@
+// Design (Phase 2): GameStore table design for dbdiagram.io. PROPOSED BY AI, waiting for team approval.
+// 12 tables. Money = numeric(12,2) in THB (D3). Time = timestamptz in UTC, set by the app via TimeProvider.
+// Enums are stored as smallint codes documented in data-dictionary.md (D19).
+// CHECK constraints are written in notes because they are enforced in EF Core (HasCheckConstraint).
+
+Project GameStore {
+  database_type: 'PostgreSQL'
+  Note: 'SASD 2026 Group 4 - Online Game Store. Proposed by AI.'
+}
+
+// ---------- Simulated bank ----------
+Table bank_accounts {
+  account_no varchar(20) [pk, note: 'Entered manually (not generated), e.g. 123-4-56789-0']
+  owner_name varchar(100) [not null]
+  balance numeric(12,2) [not null, default: 0, note: 'THB. CHECK balance >= 0']
+  is_frozen boolean [not null, default: false, note: 'true = no debit and no credit (D13)']
+  Note: 'Simulated bank account (D2). Same database, separate tables.'
+}
+
+Table bank_transactions {
+  id int [pk, increment]
+  account_no varchar(20) [not null, ref: > bank_accounts.account_no]
+  type smallint [not null, note: '0-Debit (money out), 1-Credit (money in)']
+  amount numeric(12,2) [not null, note: 'THB, always positive. CHECK amount > 0']
+  reference varchar(50) [not null, note: 'ORDER-{orderId} / REFUND-{refundRequestId} / DEPOSIT']
+  created_at timestamptz [not null]
+  Indexes {
+    account_no
+  }
+}
+
+// ---------- People ----------
+Table customers {
+  id int [pk, increment]
+  display_name varchar(100) [not null]
+  email varchar(200) [not null, unique]
+  bank_account_no varchar(20) [not null, ref: > bank_accounts.account_no]
+  created_at timestamptz [not null]
+}
+
+Table sellers {
+  id int [pk, increment]
+  display_name varchar(100) [not null]
+  email varchar(200) [not null, unique]
+  created_at timestamptz [not null]
+}
+
+// ---------- Catalogue ----------
+Table genres {
+  id int [pk, note: 'Entered manually (no identity), e.g. 1, 2, 3 (D8)']
+  name varchar(50) [not null, unique]
+}
+
+Table games {
+  id int [pk, increment]
+  seller_id int [not null, ref: > sellers.id]
+  title varchar(150) [not null]
+  description text [null, note: 'NULL = no description yet']
+  price numeric(12,2) [not null, note: 'THB, current price. CHECK price > 0 (D16)']
+  status smallint [not null, default: 0, note: '0-Draft, 1-OnSale, 2-Unlisted']
+  release_date date [null, note: 'NULL = not announced. Information only']
+  created_at timestamptz [not null]
+  Indexes {
+    seller_id
+    status
+  }
+}
+
+Table game_genres {
+  game_id int [not null, ref: > games.id]
+  genre_id int [not null, ref: > genres.id]
+  Indexes {
+    (game_id, genre_id) [pk]
+  }
+}
+
+Table customer_interests {
+  customer_id int [not null, ref: > customers.id]
+  genre_id int [not null, ref: > genres.id]
+  Indexes {
+    (customer_id, genre_id) [pk]
+  }
+}
+
+// ---------- Purchase ----------
+Table orders {
+  id int [pk, increment]
+  customer_id int [not null, ref: > customers.id]
+  ordered_at timestamptz [not null]
+  total_amount numeric(12,2) [not null, note: 'THB paid at checkout; not reduced by refunds. CHECK total_amount > 0']
+  Note: 'One row = one successful checkout. Failed payments create no row (D4).'
+}
+
+Table order_items {
+  id int [pk, increment]
+  order_id int [not null, ref: > orders.id]
+  game_id int [not null, ref: > games.id]
+  unit_price numeric(12,2) [not null, note: 'THB actually paid (copied from games.price at purchase)']
+  refunded_at timestamptz [null, note: 'NULL = not refunded']
+  Indexes {
+    (order_id, game_id) [unique]
+  }
+}
+
+// ---------- Game List (R2) ----------
+Table game_list_entries {
+  id int [pk, increment]
+  customer_id int [not null, ref: > customers.id]
+  game_id int [not null, ref: > games.id]
+  order_item_id int [not null, unique, ref: - order_items.id]
+  added_at timestamptz [not null, note: 'Purchase time; refund window counts from here']
+  playtime_minutes int [not null, default: 0, note: 'Simulated minutes played. CHECK playtime_minutes >= 0']
+  Indexes {
+    (customer_id, game_id) [unique]
+  }
+  Note: 'This IS the Game List. Row is deleted when the game is refunded (D5).'
+}
+
+// ---------- Refund (O3) ----------
+Table refund_requests {
+  id int [pk, increment]
+  order_item_id int [not null, ref: > order_items.id]
+  requested_at timestamptz [not null]
+  reason varchar(500) [null, note: 'Customer text. NULL = no reason given']
+  playtime_minutes int [not null, note: 'Snapshot of playtime when requested (D7)']
+  status smallint [not null, note: '0-Approved, 1-Rejected (D6)']
+  decision_note varchar(200) [not null, note: 'Why approved/rejected, e.g. Played 150 minutes (must be < 120)']
+  Indexes {
+    order_item_id
+  }
+}

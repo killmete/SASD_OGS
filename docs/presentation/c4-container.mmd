@@ -1,0 +1,22 @@
+%% Fallback for c4-container.dsl (Mermaid flowchart). Real diagram: Structurizr export.
+flowchart LR
+    customer(["Customer<br/>Person"])
+    seller(["Seller<br/>Person"])
+    subgraph gs["GameStore (Software System)"]
+        direction LR
+        client["Demo Client<br/>.http file / Scalar UI"]
+        api["REST API (Domain Layer)<br/>ASP.NET Core Web API, .NET 10"]
+        db[("Database<br/>PostgreSQL 18, local")]
+    end
+    bank["Simulated Bank<br/>External system: IBankService"]
+    customer -->|Uses| client
+    seller -->|Uses| client
+    client -->|"Calls [JSON/HTTP]"| api
+    api -->|"Reads from and writes to [EF Core 10 + Npgsql]"| db
+    api -->|"Debits and credits accounts [IBankService]"| bank
+    classDef person fill:#08427B,color:#fff,stroke:#08427B
+    classDef cont fill:#438DD5,color:#fff,stroke:#2E6295
+    classDef ext fill:#999999,color:#fff,stroke:#666
+    class customer,seller person
+    class client,api,db cont
+    class bank ext

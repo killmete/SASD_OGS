@@ -1,0 +1,98 @@
+%% Design (Phase 2): GameStore ERD, Mermaid fallback of erd.dbml (same content). PROPOSED BY AI.
+%% Types are simplified for Mermaid: numeric = numeric(12,2), varchar = varchar(n) as in erd.dbml.
+%% Markers: PK, FK, UK (unique). NN / defaults / checks are written in the comment text.
+erDiagram
+    bank_accounts ||--o{ bank_transactions : "has"
+    bank_accounts ||--o{ customers : "pays for"
+    sellers ||--o{ games : "sells"
+    games ||--o{ game_genres : "tagged with"
+    genres ||--o{ game_genres : "groups"
+    customers ||--o{ customer_interests : "is interested in"
+    genres ||--o{ customer_interests : "is chosen in"
+    customers ||--o{ orders : "places"
+    orders ||--|{ order_items : "contains"
+    games ||--o{ order_items : "is sold as"
+    customers ||--o{ game_list_entries : "owns"
+    games ||--o{ game_list_entries : "is owned as"
+    order_items ||--o| game_list_entries : "grants"
+    order_items ||--o{ refund_requests : "is refunded by"
+
+    bank_accounts {
+        varchar account_no PK "NN, manual e.g. 123-4-56789-0"
+        varchar owner_name "NN"
+        numeric balance "NN, default 0, THB, check >= 0"
+        boolean is_frozen "NN, default false"
+    }
+    bank_transactions {
+        int id PK "NN, identity"
+        varchar account_no FK "NN"
+        smallint type "NN, 0-Debit 1-Credit"
+        numeric amount "NN, THB, check > 0"
+        varchar reference "NN, ORDER-12 / REFUND-3 / DEPOSIT"
+        timestamptz created_at "NN"
+    }
+    customers {
+        int id PK "NN, identity"
+        varchar display_name "NN"
+        varchar email UK "NN"
+        varchar bank_account_no FK "NN"
+        timestamptz created_at "NN"
+    }
+    sellers {
+        int id PK "NN, identity"
+        varchar display_name "NN"
+        varchar email UK "NN"
+        timestamptz created_at "NN"
+    }
+    genres {
+        int id PK "NN, manual (no identity)"
+        varchar name UK "NN"
+    }
+    games {
+        int id PK "NN, identity"
+        int seller_id FK "NN"
+        varchar title "NN"
+        text description "NULL = no description"
+        numeric price "NN, THB, check > 0"
+        smallint status "NN, default 0: 0-Draft 1-OnSale 2-Unlisted"
+        date release_date "NULL = not announced"
+        timestamptz created_at "NN"
+    }
+    game_genres {
+        int game_id PK, FK "NN"
+        int genre_id PK, FK "NN"
+    }
+    customer_interests {
+        int customer_id PK, FK "NN"
+        int genre_id PK, FK "NN"
+    }
+    orders {
+        int id PK "NN, identity"
+        int customer_id FK "NN"
+        timestamptz ordered_at "NN"
+        numeric total_amount "NN, THB, check > 0"
+    }
+    order_items {
+        int id PK "NN, identity"
+        int order_id FK "NN, unique with game_id"
+        int game_id FK "NN"
+        numeric unit_price "NN, THB price paid"
+        timestamptz refunded_at "NULL = not refunded"
+    }
+    game_list_entries {
+        int id PK "NN, identity"
+        int customer_id FK "NN, unique with game_id"
+        int game_id FK "NN"
+        int order_item_id FK, UK "NN"
+        timestamptz added_at "NN, purchase time"
+        int playtime_minutes "NN, default 0, check >= 0"
+    }
+    refund_requests {
+        int id PK "NN, identity"
+        int order_item_id FK "NN"
+        timestamptz requested_at "NN"
+        varchar reason "NULL = no reason"
+        int playtime_minutes "NN, snapshot"
+        smallint status "NN, 0-Approved 1-Rejected"
+        varchar decision_note "NN"
+    }

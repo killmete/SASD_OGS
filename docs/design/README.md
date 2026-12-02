@@ -1,0 +1,54 @@
+<!-- Design (Phase 2): index of the design documents with short Thai explanations. PROPOSED BY AI, waiting for team approval. -->
+# GameStore Design (Group 4, Problem B: Online Game Store)
+
+> **สถานะ: ข้อเสนอจาก AI รอทีมอนุมัติ** ทีมเป็นเจ้าของ design (กติกา AI ของวิชา) ทุกจุดที่ต้องตัดสินใจอยู่ใน `decisions.md` (D1–D20)
+
+## 1. ไฟล์ในโฟลเดอร์นี้
+
+| ไฟล์ | เนื้อหา | เปิดด้วย |
+|---|---|---|
+| `use-cases.md` | actors, ตาราง use case (Kite/Sea, priority, requirement), use case text ของทุก Must/Should | อ่านตรง |
+| `use-case-diagram.puml` | Use case diagram สไตล์อาจารย์ (Kite = ส้ม, Sea = ฟ้า, Next phase = ขาวขอบฟ้า + legend) | PlantUML |
+| `c4-container.dsl` | C4 system context + container diagram | https://playground.structurizr.com/ |
+| `erd.dbml` | ตาราง 12 ตาราง (PK, FK, NN, unique, default, check ใน note) | https://dbdiagram.io |
+| `erd.mmd` | ERD เดียวกันแบบ Mermaid (สำรองเวลา render) | Mermaid CLI / GitHub |
+| `data-dictionary.md` | ความหมายและตัวอย่างของทุกคอลัมน์ เน้นจุดที่เข้าใจผิดได้ | อ่านตรง |
+| `state-diagrams.md` | state diagram ของ games.status, owned game, refund_requests.status, bank is_frozen | Mermaid |
+| `rest-api.md` | 20 endpoints: ตาราง + DTO + controller signature สไตล์อาจารย์ | อ่านตรง |
+| `decisions.md` | การตัดสินใจ D1–D20 พร้อมทางเลือกและเหตุผล | อ่านตรง |
+
+## 2. C4: กล่องแต่ละกล่องคืออะไร
+
+| กล่อง | ประเภท | คำอธิบาย |
+|---|---|---|
+| Customer | Person | ลูกค้า ค้นหา ซื้อ เล่น (จำลอง) refund และดูเกมแนะนำ |
+| Seller | Person | ผู้ขาย เพิ่ม/แก้ไข/publish/unlist เกม และดูยอดขาย |
+| GameStore | Software System | ระบบร้านเกมทั้งหมดของเรา |
+| Demo Client | Container (ใน GameStore) | เฟสนี้ไม่มี UI คน "ใช้ระบบ" ผ่านไฟล์ `.http` ใน Visual Studio หรือ Scalar UI (`/scalar`) ที่ API เปิดให้ตอน Development. ถ้ามี UI ในอนาคตจะมาแทนกล่องนี้ และคุยกับ API เท่านั้น |
+| REST API (Domain Layer) | Container | ASP.NET Core Web API (.NET 10): Controllers (HTTP เท่านั้น) → Services (กฎธุรกิจ) → DTOs. คือโปรเจกต์ `GameStore.DomainLayer` |
+| Database | Container | PostgreSQL 18 ติดตั้งในเครื่อง (ไม่ใช้ Docker) เข้าถึงผ่าน EF Core 10 + Npgsql (`GameStore.DataAccessLayer`) เก็บทั้ง 12 ตาราง |
+| Simulated Bank | Software System (External, สีเทา) | ธนาคารจำลอง วาดแยกเพื่อแสดงว่า "ในความเป็นจริงคือระบบภายนอก". เฟสนี้คือโค้ด `IBankService` + ตาราง `bank_accounts`, `bank_transactions` ใน DB เดียวกัน (D2) |
+
+ความสัมพันธ์: Customer/Seller —Uses→ Demo Client —Calls [JSON/HTTP]→ REST API —Reads from and writes to [EF Core 10 + Npgsql]→ Database; REST API —Debits and credits customer accounts [IBankService]→ Simulated Bank
+
+## 3. ตารางแต่ละตารางคืออะไร (12 ตาราง)
+
+| ตาราง | หน้าที่ | Requirement |
+|---|---|---|
+| `bank_accounts` | บัญชีธนาคารจำลอง: เลขบัญชี (กรอกเอง), ยอดเงิน, อายัดหรือไม่ | R1 |
+| `bank_transactions` | ทุกครั้งที่เงินเข้า/ออก (Debit ตอนซื้อ, Credit ตอน refund/เติมเงิน) | R1, O3 |
+| `customers` | ลูกค้า ผูกกับบัญชีธนาคารจำลอง 1 บัญชี | R1, R2 |
+| `sellers` | ผู้ขาย เจ้าของเกม | O1 |
+| `genres` | แนวเกม (id กรอกเอง) | O2 |
+| `games` | เกมในร้าน ราคาปัจจุบัน และสถานะ Draft/OnSale/Unlisted | R1, O1 |
+| `game_genres` | เกมไหนอยู่แนวไหน (many-to-many) | O2 |
+| `customer_interests` | ลูกค้าสนใจแนวไหน ใช้หาเกมแนะนำ (many-to-many) | O2 |
+| `orders` | การ checkout ที่จ่ายเงินสำเร็จ 1 ครั้ง (จ่ายไม่ผ่าน = ไม่มีแถว) | R1 |
+| `order_items` | เกมแต่ละเกมใน order พร้อมราคาที่จ่ายจริง และเวลาที่ถูก refund | R1, O3 |
+| `game_list_entries` | **Game List**: ลูกค้ามีเกมอะไร ซื้อเมื่อไร เล่นไปกี่นาที | R2 |
+| `refund_requests` | คำขอคืนเงินทุกครั้ง ทั้งอนุมัติและปฏิเสธ พร้อมเหตุผล | O3 |
+
+## 4. ตัวเลขสรุป
+- Use cases: Kite 2, Sea 10 ในเฟสนี้ (Must 3, Should 5, Could 2) + Next phase 5
+- ตาราง 12 (เพดาน ~12), endpoints 20 (เพดาน ~25)
+- ความต่างจาก starting design (PROMPT.md §8): D3 (เงิน numeric(12,2) ทุกที่), D7 (playtime snapshot), D12 (publish ต้องมี genre), D16 (price > 0), D17 (เพิ่ม E12)

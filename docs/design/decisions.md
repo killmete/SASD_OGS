@@ -1,0 +1,146 @@
+<!-- Design (Phase 2): decision log. The architect writes the proposals; only the lead sets the Status after the team decides. -->
+# Decisions: GameStore design
+
+> AI เสนอ ทีมตัดสินใจ. ทุกข้อเริ่มที่ **Status: Proposed by AI** ช่อง Status แก้ได้โดย lead เท่านั้น หลังทีมตอบ (Approved by team (วันที่) / Changed by team)
+>
+> ข้อที่มี **[เปลี่ยนจาก §8]** คือจุดที่ต่างจาก starting design ใน PROMPT.md §8
+
+---
+### D1. ระบุตัวผู้ใช้อย่างไรในเฟสนี้ (login)
+- **คำถาม:** ต้องมี login ไหม หรือส่ง id มาใน URL
+- **ทางเลือก:** (a) ไม่มี login, id อยู่ใน URL (`/api/customers/{customerId}/...`) (b) JWT login เต็มรูปแบบ (c) header `X-Customer-Id` แบบง่าย
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** demo ผ่าน `.http` ง่าย ไม่มีโค้ด security ที่ทีมต้องอธิบาย และไม่อยู่ใน R1/R2/O1–O3. เป็น limitation ที่รู้ตัว: ใครรู้ id ก็เรียกแทนคนอื่นได้. Next phase (UC-20) เพิ่ม JWT แล้วเช็กว่า user ที่ login ตรงกับ id ใน URL โดย route ไม่ต้องเปลี่ยน
+- **Status:** Proposed by AI
+
+### D2. ธนาคารจำลองอยู่ที่ไหน
+- **คำถาม:** การ "ตัดเงินจากบัญชีธนาคาร" (R1) จำลองอย่างไร
+- **ทางเลือก:** (a) `IBankService` + ตาราง `bank_accounts`, `bank_transactions` ใน DB เดียวกัน (b) แยกเป็น Web API อีกตัว + DB อีกตัว (c) เก็บ balance ไว้ในตาราง customers เลย
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** ง่ายที่สุดที่ยังแยก "ร้าน" กับ "ธนาคาร" ชัด (interface + ตารางแยก). เพราะอยู่ DB เดียวกัน การซื้อจึงเป็น database transaction เดียว all-or-nothing ได้จริง. Debit เป็น UPDATE แบบมีเงื่อนไข (`WHERE balance >= amount AND NOT is_frozen`) คำสั่งเดียว จึงเช็กและหักเงินแยกกันไม่ได้. **ถ้าเป็นธนาคารจริง** จะเปลี่ยน: (1) เรียกผ่าน network (HTTP) มี timeout/retry (2) ต้องมี idempotency key (เช่น order id) กันตัดเงินซ้ำตอน retry (3) DB transaction ครอบธนาคารไม่ได้ ต้องมี order สถานะ Pending และ compensation (ถ้าบันทึก order ไม่สำเร็จหลังตัดเงิน ต้องสั่ง refund/void) (4) โค้ดที่เปลี่ยนคือ class ที่ implement `IBankService` เท่านั้น. Endpoint `:deposit` มีไว้ demo เท่านั้น ระบบจริงไม่มี
+- **Status:** Proposed by AI
+
+### D3. ชนิดข้อมูลเงิน [เปลี่ยนจาก §8]
+- **คำถาม:** §8 ให้ `games.price numeric(10,2)` แต่ `balance numeric(12,2)` ควรใช้แบบเดียวกันไหม
+- **ทางเลือก:** (a) `numeric(12,2)` ทุกคอลัมน์เงิน (b) ตาม §8 (price 10,2 ที่เหลือ 12,2) (c) PostgreSQL `money` (d) เก็บเป็นสตางค์ (bigint)
+- **ข้อเสนอ:** (a) `numeric(12,2)` ทุกที่ (`games.price`, `orders.total_amount`, `order_items.unit_price`, `bank_accounts.balance`, `bank_transactions.amount`) C# ใช้ `decimal`, สกุลเงิน THB
+- **เหตุผล:** ชนิดเดียวทั้งระบบ อธิบายง่าย ไม่ต้องกังวลเรื่องค่าใหญ่ไม่พอเมื่อคัดลอก price ไป unit_price หรือรวมเป็น total. ไม่ใช้ `money` เพราะผลขึ้นกับ locale (`lc_monetary`) ของ server. ไม่ใช้ float/double เพราะทศนิยมเพี้ยน. API ปฏิเสธค่าที่มีทศนิยมเกิน 2 ตำแหน่ง (400)
+- **Status:** Proposed by AI
+
+### D4. order หนึ่งรายการคืออะไร และการจ่ายเงินที่ล้มเหลว
+- **คำถาม:** ซื้อหลายเกมพร้อมกันเป็นกี่ order และถ้าตัดเงินไม่ผ่านต้องเก็บอะไรไหม
+- **ทางเลือก:** (a) 1 checkout = 1 order, จ่ายไม่ผ่าน = ไม่มี order (rollback) (b) เก็บ order ทุกครั้งพร้อม status Paid/Failed (c) 1 เกม = 1 order
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** ไม่ต้องมี status ของ order และ state diagram เพิ่ม. ทุกขั้นตอน (insert order → debit `ORDER-{id}` → insert order_items → insert game_list_entries → commit) อยู่ใน transaction เดียว ล้มที่ขั้นไหนก็ rollback ทั้งหมด จึงไม่มีทาง "เงินหายแต่ไม่ได้เกม". double click ถูกกันด้วย unique `(customer_id, game_id)` ทำให้ request ที่สองได้ 409 และไม่ตัดเงิน. ข้อเสีย: ไม่มีประวัติการจ่ายที่ล้มเหลว (ยอมรับได้ใน demo; ดู error ใน response แทน)
+- **Status:** Proposed by AI
+
+### D5. refund แล้วทำอย่างไรกับ Game List entry
+- **คำถาม:** ลบแถว `game_list_entries` หรือ mark ว่า refunded
+- **ทางเลือก:** (a) ลบแถว (ประวัติอยู่ที่ `order_items.refunded_at` + `refund_requests`) (b) เพิ่มคอลัมน์ status/removed_at แล้วกรองทุก query
+- **ข้อเสนอ:** (a) ลบ
+- **เหตุผล:** "Game List = เกมที่เป็นเจ้าของตอนนี้" ตรงตามความหมาย ทุก query ไม่ต้องกรอง status. refund ครั้งที่สองล้มเองเพราะหา entry ไม่เจอ (404). unique `(customer_id, game_id)` ยังใช้ได้เมื่อซื้อใหม่ (D14). playtime ที่หายไปพร้อมแถวถูกเก็บเป็น snapshot ใน refund_requests (D7). กันกดซ้ำพร้อมกันด้วยการ set `refunded_at` เฉพาะเมื่อยังเป็น NULL (แก้ได้ 0 แถว = rollback)
+- **Status:** Proposed by AI
+
+### D6. refund_requests เก็บคำขอที่ถูกปฏิเสธด้วยไหม
+- **คำถาม:** บันทึกเฉพาะที่อนุมัติ หรือทุกครั้ง และต้องมีสถานะ Pending ไหม
+- **ทางเลือก:** (a) บันทึกทุกครั้ง status 0-Approved / 1-Rejected ไม่มี Pending (b) บันทึกเฉพาะ Approved (c) มี Pending แล้วให้ Admin อนุมัติ
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** กฎตัดสินอัตโนมัติทันที จึงไม่ต้องมี Pending. การเก็บที่ถูกปฏิเสธช่วย demo/audit ("ลูกค้าเคยขอแล้วถูกปฏิเสธเพราะอะไร", E12). ผลข้างเคียงที่ต้องเข้าใจ: response เป็น **422 แต่ยังมีแถวถูกบันทึก** (ตั้งใจ). ถ้า refund ล้มเพราะธนาคาร (frozen) ไม่บันทึกอะไร เพราะไม่ใช่การตัดสินตามกฎ. (c) เป็น next phase ได้
+- **Status:** Proposed by AI
+
+### D7. เพิ่ม `refund_requests.playtime_minutes` (snapshot) [เปลี่ยนจาก §8]
+- **คำถาม:** ต้องเก็บเวลาเล่นตอนขอ refund ไหม
+- **ทางเลือก:** (a) เพิ่มคอลัมน์ snapshot (b) ไม่เก็บ ใช้ decision_note อย่างเดียว
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** entry ถูกลบเมื่อ refund สำเร็จ (D5) ถ้าไม่เก็บ จะพิสูจน์ย้อนหลังไม่ได้ว่าทำไมถึงอนุมัติ. เพิ่มแค่ 1 คอลัมน์ int
+- **Status:** Proposed by AI
+
+### D8. genre id กรอกเอง
+- **คำถาม:** `genres.id` เป็น identity หรือกรอกเอง
+- **ทางเลือก:** (a) กรอกเอง (1, 2, 3, …) (b) identity
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** genre เป็นข้อมูลอ้างอิงที่ไม่ค่อยเปลี่ยน มาจาก seed data. id คงที่ทำให้ `.http`, test และ request ตัวอย่าง (`genreIds: [1, 3]`) ไม่เพี้ยนเมื่อสร้าง DB ใหม่. ไม่มี endpoint เพิ่ม genre ในเฟสนี้ (เพิ่มผ่าน seed + migration; จะมีสูตรใน code walkthrough)
+- **Status:** Proposed by AI
+
+### D9. ลำดับเกมแนะนำ
+- **คำถาม:** เกมแนะนำ (UC-06) คำนวณและเรียงอย่างไร
+- **ทางเลือก:** (a) genre ตรงความสนใจ ≥ 1, ไม่รวมเกมที่มีแล้ว, เรียงตามจำนวน genre ที่ตรง ↓ แล้วยอดขาย (ไม่นับ refund) ↓ แล้วชื่อ ↑, สูงสุด 10 (b) แนะนำจาก genre ของเกมใน Game List (แบบที่ background research เขียน) (c) แค่สุ่ม
+- **ข้อเสนอ:** (a); ถ้ายังไม่ตั้งความสนใจ คืนรายการว่าง
+- **เหตุผล:** ตรงกับ O2 "ค้นหาตามความสนใจ" ตรงไปตรงมา อธิบายได้ใน 1 นาที ผลลัพธ์คงที่ทดสอบได้ (มีชื่อเป็นตัวตัดสินสุดท้าย). (b) เพิ่มได้ภายหลังโดยไม่ต้องเปลี่ยนตาราง. หมายเหตุ: background-research ส่วน O2 เสนอ "tag ตรงกับเกมใน Game List" แต่ §8 ใช้ customer_interests จึงเสนอตาม §8 (ทีมเลือกได้)
+- **Status:** Proposed by AI
+
+### D10. seller แก้เกมของ seller อื่น
+- **คำถาม:** ตอบ 403 หรือ 404
+- **ทางเลือก:** (a) 404 Not Found (b) 403 Forbidden
+- **ข้อเสนอ:** (a) 404
+- **เหตุผล:** query เดียว `WHERE id = gameId AND seller_id = sellerId` ไม่เจอก็ 404 โค้ดสั้น และไม่บอกคนอื่นว่ามีเกม id นี้อยู่. ไม่มี login (D1) การแยก 403 จึงไม่มีความหมายมากนัก
+- **Status:** Proposed by AI
+
+### D11. หลัง publish แล้ว seller แก้อะไรได้บ้าง
+- **คำถาม:** แก้ข้อมูลเกมที่ขายอยู่ได้ไหม และเปลี่ยนราคาแล้วกระทบการซื้อเก่าไหม
+- **ทางเลือก:** (a) แก้ title, description, price, release_date, genres ได้ทุกสถานะ; status เปลี่ยนผ่าน `:publish`/`:unlist` เท่านั้น; seller_id แก้ไม่ได้ (b) แก้ได้เฉพาะตอน Draft (c) ห้ามเปลี่ยนราคาหลัง publish
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** เหมือนร้านจริงที่ปรับราคาได้. ราคาที่ลูกค้าจ่ายเก็บใน `order_items.unit_price` จึงไม่มีผลย้อนหลัง: ยอดขายเก่าและเงิน refund ยังถูกต้อง. ราคาใหม่มีผลกับการซื้อครั้งถัดไปเท่านั้น
+- **Status:** Proposed by AI
+
+### D12. การเปลี่ยนสถานะเกม และเกมที่ Unlisted
+- **คำถาม:** เปลี่ยนสถานะอย่างไร ลบเกมได้ไหม เกม Unlisted เป็นอย่างไรกับคนที่ซื้อแล้ว
+- **ทางเลือก:** (a) Draft → OnSale ⇄ Unlisted; publish ต้องมี genre ≥ 1; เปลี่ยนผิดลำดับ = 422; ไม่มีลบ; Unlisted ยังอยู่ใน Game List เล่นและ refund ได้ (b) เพิ่ม Deleted/ลบจริง (c) publish ไม่ต้องมี genre
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** ลบเกมไม่ได้เพราะ order_items อ้างถึง (FK) Unlisted ทำหน้าที่แทน. เงื่อนไข genre ≥ 1 ทำให้เกมที่ขายค้นหาตาม genre และถูกแนะนำได้ (O2) [เงื่อนไข genre เพิ่มจาก §8]. ลูกค้าที่ซื้อแล้วยังเป็นเจ้าของ แม้ร้านเลิกขาย (แบบ Steam)
+- **Status:** Proposed by AI
+
+### D13. บัญชี frozen ทำอะไรได้บ้าง
+- **คำถาม:** frozen ห้ามแค่เงินออก หรือห้ามทั้งเข้าและออก
+- **ทางเลือก:** (a) ห้ามทั้ง Debit และ Credit (ซื้อ, refund, deposit ได้ 422) (b) ห้ามแค่ Debit
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** กฎเดียว "frozen = เงินไม่เคลื่อนไหว" อธิบายง่าย ทั้ง Debit และ Credit เช็กเงื่อนไขเดียวกัน. ผลคือ refund ของบัญชี frozen ได้ 422 และไม่มีอะไรเปลี่ยน (ลูกค้ายังมีเกมอยู่ ขอใหม่ได้เมื่อปลดอายัด ถ้ายังอยู่ในกรอบเวลา)
+- **Status:** Proposed by AI
+
+### D14. ซื้อเกมเดิมใหม่หลัง refund
+- **คำถาม:** หลัง refund ซื้อเกมเดิมได้อีกไหม
+- **ทางเลือก:** (a) ได้ (เป็น order item ใหม่ entry ใหม่ เวลาเล่นเริ่ม 0) (b) ไม่ได้
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** ไม่ต้องมีโค้ดเพิ่ม (entry ถูกลบแล้ว unique ไม่ชน). ช่องโหว่ "ซื้อ-เล่น-คืน" วนซ้ำยอมรับได้ใน demo (Steam เองแก้ด้วยการตรวจพฤติกรรม ซึ่งอยู่นอกขอบเขต)
+- **Status:** Proposed by AI
+
+### D15. เกมที่ไม่ได้ OnSale ในหน้าร้าน
+- **คำถาม:** `GET /api/games/{gameId}` ของเกม Draft/Unlisted และการซื้อเกมเหล่านี้ ตอบอะไร
+- **ทางเลือก:** (a) หน้าร้าน (E02, E03) แสดงเฉพาะ OnSale อื่นๆ 404; ตอนซื้อ (E07) เกมที่มีอยู่แต่ไม่ OnSale ได้ 422, ไม่มีอยู่ได้ 404 (b) ทุกกรณี 404
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** หน้าร้านไม่เปิดเผยเกมร่าง. ตอนซื้อแยก 422 ให้ demo/test กฎ "เกมที่ไม่ได้ขายซื้อไม่ได้" ได้ชัด. seller ดูเกมทุกสถานะของตัวเองผ่าน E13; ลูกค้าดูเกมที่ตัวเองมีผ่าน Game List
+- **Status:** Proposed by AI
+
+### D16. ราคาต้องมากกว่า 0 [เปลี่ยนจาก §8]
+- **คำถาม:** §8 ให้ price ≥ 0 (มีเกมฟรีได้) แต่ `bank_transactions.amount > 0`
+- **ทางเลือก:** (a) price > 0 (ไม่มีเกมฟรีในเฟสนี้) (b) price ≥ 0 แล้วข้ามการตัดเงินเมื่อยอดรวมเป็น 0
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** ตัด edge case ออก (ไม่มี order ยอด 0, ไม่มี refund 0 บาท, ไม่ต้องมี if พิเศษใน PurchaseService). เกมฟรี/free-to-play เป็น next phase
+- **Status:** Proposed by AI
+
+### D17. endpoint ที่ต่างจาก §8 [เปลี่ยนจาก §8]
+- **คำถาม:** endpoint ครบพอไหม
+- **ทางเลือก/ข้อเสนอ:** (1) **เพิ่ม** `GET /api/customers/{customerId}/refund-requests` (E12) เพื่อแสดงคำขอที่ถูกปฏิเสธ (D6) ใน demo (2) **ไม่เพิ่ม** `GET .../interests` แยก ให้ `GET /api/customers/{customerId}` คืน `interestGenreIds` แทน (3) ไม่มี endpoint ลบเกม (D12) หรือเพิ่ม genre (D8). รวม 20 endpoints (เพดาน 25)
+- **เหตุผล:** ทุก endpoint โยงกับ use case และ requirement ได้ ไม่มีตัวที่ไม่มีคนเรียก
+- **Status:** Proposed by AI
+
+### D18. รายได้ของ seller
+- **คำถาม:** ต้องโอนเงินให้ seller เมื่อขายได้ไหม
+- **ทางเลือก:** (a) ไม่โอน รายได้คำนวณจาก order_items (UC-13) (b) seller มีบัญชีธนาคารและ Credit ทุกการขาย
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** O1 ขอแค่ "seller เพิ่มเกมขาย". (b) เพิ่มตาราง/คอลัมน์ และทำให้ refund ต้องดึงเงินคืนจาก seller (ซับซ้อน). เป็น next phase
+- **Status:** Proposed by AI
+
+### D19. enum ใน DB และใน API
+- **คำถาม:** เก็บ enum อย่างไร และ API ส่งอะไร
+- **ทางเลือก:** (a) DB เก็บ smallint ตาม code ใน data dictionary, API ส่งเป็นชื่อ (`"OnSale"`) (b) API ส่งเลข (c) DB เก็บข้อความ
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** เก็บเป็นเลขตามกติกาวิชา (และตามตัวอย่างอาจารย์ "0-Available, 1-Occupied"). ส่งเป็นชื่อทำให้ผลใน `.http` อ่านออกตอน demo โดยไม่ต้องเปิดตาราง code. C# enum กำหนดเลขชัดเจน (`Draft = 0, OnSale = 1, Unlisted = 2`)
+- **Status:** Proposed by AI
+
+### D20. รายละเอียดการค้นหา
+- **คำถาม:** ค้นหาอะไร แบ่งหน้าอย่างไร
+- **ทางเลือก:** (a) search = ILIKE บน title เท่านั้น, filter genreId/minPrice/maxPrice, หน้าละ 20 คงที่, เรียงตามชื่อ, คืน array (ไม่มี totalCount) (b) full-text search + เลือก pageSize/sort ได้
+- **ข้อเสนอ:** (a)
+- **เหตุผล:** พอสำหรับ O2/R1 และอธิบายได้ทุกบรรทัด. ข้อมูล seed มี 15–20 เกม การแบ่งหน้าแทบไม่ถูกใช้แต่มีไว้แสดงหลักการ
+- **Status:** Proposed by AI
