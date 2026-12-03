@@ -41,13 +41,11 @@ demo-script, README, AI log summary. 82 tests, 71-request `.http` run, fresh clo
 - One click: `run.cmd` (checks .NET 10 + PostgreSQL, asks the password once, builds, migrates, starts API + UI), `run.cmd -Reset`, `stop.cmd`.
 - Checked in the browser: buy, insufficient funds 422, deposit, play, refund, seller add/publish/sales, recommendations.
 - Decision **D23 (Web UI) approved by the team, 3 Dec 2026**.
-- Slides: ERD uses the team's `img/dbdiagram.png`; `img/Containers.png` was exported before the UI existed → re-export it
-  from the updated `docs/design/c4-container.dsl`, swap it in, re-export the PDF.
+- Slides (23 pages): the team's exports `img/Containers.png` (C4 with the Web UI) and `img/dbdiagram.png` (ERD) are in; PDF rebuilt.
 
 ## Left for the team (humans)
-0. Re-export the C4 (see above). Before the demo: `run.cmd -Reset` (the dev DB has test data).
+0. Before the demo: `run.cmd -Reset` (wipes the DB back to the seed data).
 (T1–T5 and the doc changes were approved 3 Dec 2026 and applied: D21, D22; 86 tests, 73-request `.http` run.)
-1. Export the C4 from playground.structurizr.com (`docs/design/c4-container.dsl`) and the ERD from dbdiagram.io
-   (`docs/design/erd.dbml`) into `docs/presentation/img/`, swap them into slides.md, re-export the PDF.
+1. (done) C4 and ERD exports are in the slides.
 2. Fill every *Team check* cell in `docs/ai-usage-log.md`.
 3. Rehearse with `docs/demo-script.md`; use `quiz me` to practise.

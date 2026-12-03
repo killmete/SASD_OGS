@@ -212,14 +212,9 @@ Presentation Layer (Web UI) · Domain Layer (ASP.NET Core Web API, .NET 10) · D
 
 # 8. C4 Container diagram
 
-<!-- TODO: img/Containers.png ที่ export ไว้ก่อนมี Web UI (ยังเขียนว่า "No UI in this phase"). หลังทีม re-export จาก docs/design/c4-container.dsl (มี container Web UI แล้ว) ให้เปลี่ยนภาพด้านล่างเป็น img/Containers.png -->
+![h:510](img/Containers.png)
 
-![w:1130](img/c4-container-fallback.png)
-
-- ภาพนี้เป็น **fallback** (Mermaid) ของ `docs/design/c4-container.dsl` ที่มี **Web UI** (static, :5090) → REST API (:5080) ผ่าน HTTP/JSON
-- **รอทีม re-export ภาพจริงจาก Structurizr** (ไฟล์เดิมทำก่อนเพิ่ม UI) แล้วนำมาแทนที่
-- Web UI เรียกเฉพาะ REST API (ไม่แตะ DB); browser ข้าม origin ได้เพราะ CORS ที่ API
-- Domain Layer เรียกได้เฉพาะ Data Access Layer (ไม่ย้อนกลับ); ธนาคารจำลองอยู่ใน DB เดียวกัน (D2)
+- Web UI และ `.http` เรียกเฉพาะ REST API (CORS); Domain → Data Access เท่านั้น; ธนาคารจำลองอยู่ใน DB เดียวกัน (D2)
 
 ---
 
@@ -532,7 +527,7 @@ npx -y httpyac@6.16.7 send src/GameStore.DomainLayer/GameStore.DomainLayer.http 
 - D21: เติมเงิน (E20) เกิน 1,000,000.00 ต่อครั้ง = 400 (กัน `numeric(12,2)` overflow ที่เคยเป็น 500)
 - D22: แก้เกม OnSale (E15) โดยไม่เหลือ genre = 400; เพิ่ม 400 ของ E11 (reason > 500 ตัว) ใน `rest-api.md` แล้ว
 
-**Next phase:** UC-20 Register/login (JWT), UC-21 Wishlist, UC-22 Review, UC-23 Admin approve, UC-24 Discount, ธนาคารจริง/แยก service, re-export ภาพ C4 (มี Web UI) จาก Structurizr
+**Next phase:** UC-20 Register/login (JWT), UC-21 Wishlist, UC-22 Review, UC-23 Admin approve, UC-24 Discount, ธนาคารจริง/แยก service
 
 ---
 
