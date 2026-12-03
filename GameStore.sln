@@ -13,6 +13,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameStore.Tests", "tests\GameStore.Tests\GameStore.Tests.csproj", "{59112664-C806-46D4-B539-6FCEF19FD9B8}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameStore.PresentationLayer", "src\GameStore.PresentationLayer\GameStore.PresentationLayer.csproj", "{05D40790-77B2-4356-861C-449F1347AA5A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -59,6 +61,18 @@ Global
 		{59112664-C806-46D4-B539-6FCEF19FD9B8}.Release|x64.Build.0 = Release|Any CPU
 		{59112664-C806-46D4-B539-6FCEF19FD9B8}.Release|x86.ActiveCfg = Release|Any CPU
 		{59112664-C806-46D4-B539-6FCEF19FD9B8}.Release|x86.Build.0 = Release|Any CPU
+		{05D40790-77B2-4356-861C-449F1347AA5A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{05D40790-77B2-4356-861C-449F1347AA5A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{05D40790-77B2-4356-861C-449F1347AA5A}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{05D40790-77B2-4356-861C-449F1347AA5A}.Debug|x64.Build.0 = Debug|Any CPU
+		{05D40790-77B2-4356-861C-449F1347AA5A}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{05D40790-77B2-4356-861C-449F1347AA5A}.Debug|x86.Build.0 = Debug|Any CPU
+		{05D40790-77B2-4356-861C-449F1347AA5A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{05D40790-77B2-4356-861C-449F1347AA5A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{05D40790-77B2-4356-861C-449F1347AA5A}.Release|x64.ActiveCfg = Release|Any CPU
+		{05D40790-77B2-4356-861C-449F1347AA5A}.Release|x64.Build.0 = Release|Any CPU
+		{05D40790-77B2-4356-861C-449F1347AA5A}.Release|x86.ActiveCfg = Release|Any CPU
+		{05D40790-77B2-4356-861C-449F1347AA5A}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -67,5 +81,6 @@ Global
 		{74D2CC57-5514-449E-88C7-E8AD780B1E60} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{EFA72711-AE83-4F55-928D-2435C152BDA0} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{59112664-C806-46D4-B539-6FCEF19FD9B8} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{05D40790-77B2-4356-861C-449F1347AA5A} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

@@ -158,3 +158,23 @@
 - **ข้อเสนอ:** (a) ตรวจหลังการตรวจข้อมูลอื่นของ E15 (title, price, genre ซ้ำ/ไม่มีจริง) และหลัง 404 ของเกม
 - **เหตุผล:** ทำให้กฎของ D12 เป็นจริง "ตลอดเวลา" ไม่ใช่แค่ตอน publish: เกมที่ขายอยู่ค้นหาตาม genre และถูกแนะนำได้เสมอ (O2). เป็น if เดียวใน `SellerGameService` ไม่ต้องเปลี่ยนตาราง. ใช้ 400 (ไม่ใช่ 422) เพราะเป็นข้อมูลใน request ที่ไม่ครบสำหรับเกมสถานะนี้ แก้ได้โดยส่ง genreIds ให้ถูก. (b) เปลี่ยนสถานะแบบแอบๆ ผ่าน PUT ขัดกับ D11 ที่ว่า status เปลี่ยนผ่าน `:publish`/`:unlist` เท่านั้น. requirement: O1, O2
 - **Status:** Approved by team (3 Dec 2026)
+
+### D23. Presentation Layer: static web (HTML + CSS + JavaScript) ในโปรเจกต์ ASP.NET Core เล็กๆ ของตัวเอง
+- **คำถาม:** ทีมขอให้มี UI (PROMPT.md §0 ตัวเลือก `static-web`) จะทำ UI แบบไหน เสิร์ฟจากที่ไหน และ browser จะเรียก API ข้าม port ได้อย่างไร
+- **ทางเลือก:**
+  (a) **static-web** (HTML + CSS + JavaScript ธรรมดา ใช้ `fetch`, ไม่มี build step) เสิร์ฟโดยโปรเจกต์ `src/GameStore.PresentationLayer` (ASP.NET Core ที่ทำแค่ `UseDefaultFiles` + `UseStaticFiles`) ที่ `http://localhost:5090`; API ที่ `http://localhost:5080` เปิด CORS ให้ origin นี้
+  (b) React / SPA ที่มี build step (npm, Vite, JSX, bundler)
+  (c) วางไฟล์ static ใน `wwwroot` ของโปรเจกต์ API (`GameStore.DomainLayer`) เลย (origin เดียวกัน ไม่ต้องมี CORS)
+  (d) ไม่มี UI ต่อ (demo ด้วย `.http` อย่างเดียว เหมือนเดิม)
+- **ข้อเสนอ:** (a)
+- **เหตุผล:**
+  - **ง่ายและอธิบายได้ทุกบรรทัด** (กฎ AI ข้อ 2): ไม่มี npm, bundler, JSX, state library. เปิดไฟล์ `.js` อ่านแล้วเห็นเลยว่าปุ่มไหนเรียก endpoint ไหน. (b) เพิ่มเครื่องมือและแนวคิดที่ทีมต้องอธิบายตอนถูกถาม โดยไม่ได้ช่วย requirement R1/R2/O1–O3 เพิ่ม
+  - **แยก layer ชัด** ตรงกับ layer map ใน CLAUDE.md: Presentation Layer เป็นโปรเจกต์ของตัวเองและคุยกับระบบผ่าน REST API เท่านั้น. (c) ทำให้ไฟล์ UI ไปอยู่ในโปรเจกต์ Domain Layer ซึ่งปนกัน (และปนความเป็นเจ้าของไฟล์ของ backend-engineer กับ frontend-engineer) แม้จะไม่ต้องมี CORS
+  - ใช้ ASP.NET Core เป็นตัวเสิร์ฟไฟล์ จึงรันด้วย `dotnet run` แบบเดียวกับ API ไม่ต้องติดตั้งอะไรเพิ่ม
+  - **CORS:** UI (5090) กับ API (5080) คนละ origin browser จึงบล็อก `fetch` ถ้า API ไม่อนุญาต. API อ่านรายการ origin จาก config key `Cors:AllowedOrigins` ใน `appsettings.json` ซึ่งเป็น**แหล่งเดียว** (ไม่มีค่า fallback เขียนตายตัวในโค้ด; ถ้าไม่ตั้งค่า = ไม่อนุญาต cross-origin เลย) dev: `["http://localhost:5090", "http://127.0.0.1:5090"]` (เปิด UI ด้วย `localhost` หรือ `127.0.0.1` ก็ได้ เพราะ browser ถือเป็นคนละ origin) แล้วอนุญาตเฉพาะ origin เหล่านั้น ไม่ใช้ `AllowAnyOrigin`, ไม่ต้องส่ง credentials (ไม่มี login, D1) และไม่ expose response header ใดเพิ่ม (UI อ่านแค่ JSON body). เป็น config ที่ API เท่านั้น ไม่เปลี่ยน endpoint
+  - **Port:** API `5080` (เดิม), UI `5090`. ต้องรันทั้งสองโปรเจกต์ตอน demo
+  - **ไม่มี login (D1 ไม่เปลี่ยน):** UI มีตัวเลือก "demo account" (customer 1–3 / seller 1–2 จาก seed) แล้วเอา id ไปใส่ใน URL ของ API. รายการนี้เขียนตายตัวใน JavaScript เพราะไม่มี endpoint list customers/sellers และไม่เพิ่ม (คง 20 endpoints). เป็น limitation เดิมของ D1 ที่ตอนนี้เห็นชัดบนหน้าจอ
+  - error จาก API เป็น ProblemDetails, UI แสดงข้อความจาก field `detail` ตรงๆ จึงไม่ต้องเขียนกฎซ้ำฝั่ง UI (กฎธุรกิจอยู่ใน Domain Layer ที่เดียว)
+  - `.http` file และ Scalar UI ยังอยู่ เป็น demo client ตัวที่สอง (ใช้ test และ demo กรณี error ที่ UI ไม่ได้เปิดให้กด)
+  - ไม่เปลี่ยน endpoint, ตาราง หรือกฎธุรกิจใดๆ. ทุกหน้าจอโยงกับ endpoint และ use case เดิม (ดูคอลัมน์ Screen ใน `rest-api.md`). requirement: ช่วย demo R1, R2, O1–O3 (ไม่มี requirement ใหม่)
+- **Status:** Approved by team (3 Dec 2026)

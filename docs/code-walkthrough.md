@@ -11,6 +11,7 @@
 | S3 | Seller: UC-11 เพิ่มเกม, UC-12 แก้/publish/unlist, UC-13 ยอดขาย (E13-E18) + `OrderHistoryService` ที่แยกออกจาก `PurchaseService` (หัวข้อ 2.9, 3.4) |
 | S4 | UC-06 ส่วนที่เหลือ: ตั้ง interests (E05) และ recommended games (E06) (หัวข้อ 2.10, 3.5) มีเทสต์ `RecommendationApiTests.cs` และ request ใน `.http` แล้ว |
 | S5 | UC-05 Refund: E11 `:refund` และ E12 ประวัติคำขอคืนเงิน (หัวข้อ 2.11, 3.6) |
+| UI (D23) | Presentation Layer: Web UI แบบ static (`src/GameStore.PresentationLayer`) + CORS ใน `Program.cs` + สคริปต์ `run.cmd` / `stop.cmd` (หัวข้อ 2.12, 2.13) |
 
 (สถานะ commit ดูที่ `git log` และ `docs/progress.md`)
 
@@ -23,13 +24,15 @@
 
 | Folder / ไฟล์ | Layer | หน้าที่ |
 |---|---|---|
-| `src/GameStore.DomainLayer/Program.cs` | Domain (startup) | ลงทะเบียน service, DbContext, error handler, OpenAPI |
+| `src/GameStore.PresentationLayer` | Presentation | Web UI แบบ static: `wwwroot` (HTML/CSS/JS) เรียก **เฉพาะ REST API** (`http://localhost:5080`); ไม่อ้างอิง project อื่น (หัวข้อ 2.12) |
+| `src/GameStore.DomainLayer/Program.cs` | Domain (startup) | ลงทะเบียน service, DbContext, error handler, OpenAPI, **CORS** |
 | `src/GameStore.DomainLayer/Controllers` | Domain (REST API) | HTTP เท่านั้น: รับ request, เรียก service ตัวเดียว, คืน DTO |
 | `src/GameStore.DomainLayer/Services` | Domain | กฎธุรกิจ (ซื้อ, Game List, ค้นหา, seller, แนะนำเกม, refund, bank demo) |
 | `src/GameStore.DomainLayer/Bank` | Domain | ธนาคารจำลอง: `IBankService` + `SimulatedBankService` |
 | `src/GameStore.DomainLayer/Dtos` | Domain | record ของ request/response |
 | `src/GameStore.DomainLayer/Errors` | Domain | `ApiException` + `ApiExceptionHandler` แปลงเป็น ProblemDetails |
-| `src/GameStore.DomainLayer/GameStore.DomainLayer.http` | เดโม | ชุด request แทน UI (รันด้วย httpyac) |
+| `src/GameStore.DomainLayer/GameStore.DomainLayer.http` | เดโม | ชุด request เป็น client เดโมตัวที่สอง (รันด้วย httpyac) |
+| `run.cmd` / `run.ps1` / `stop.cmd` / `stop.ps1` | สคริปต์ | เปิด/ปิดทั้งระบบด้วยคลิกเดียว (หัวข้อ 2.13) |
 | `src/GameStore.DataAccessLayer/Entities` | Data Access | 1 class ต่อ 1 ตาราง (12 ตาราง) + `Enums.cs` |
 | `src/GameStore.DataAccessLayer/GameStoreDbContext.cs` | Data Access | mapping, constraint, index, เรียก seed |
 | `src/GameStore.DataAccessLayer/SeedData.cs` | Data Access | ข้อมูลตั้งต้น (HasData) |
@@ -41,9 +44,11 @@
 ### เส้นทางของ request (ภาพรวม)
 
 ```
-.http  ->  Kestrel  ->  Controller (route + model binding)  ->  Service (กฎธุรกิจ)
+เบราว์เซอร์ (Web UI :5090)  --fetch JSON-->  API :5080          หรือ  .http (client ที่สอง)
+.http / UI  ->  Kestrel  ->  Controller (route + model binding)  ->  Service (กฎธุรกิจ)
        ->  DbContext (EF Core + Npgsql)  ->  PostgreSQL  ->  DTO  ->  JSON response
                                  error: throw ApiException -> ApiExceptionHandler -> ProblemDetails
+UI: ProblemDetails.detail -> Api.request throw Error -> Ui.showError -> toast บนหน้าจอ
 ```
 
 ---
@@ -60,9 +65,10 @@
 - `:37-46` ลงทะเบียน service 10 ตัว: `GameSearchService`, `PurchaseService`, `BankDemoService`, `GameListService`, `OrderHistoryService`, `SellerGameService`, `SellerSalesService`, `InterestService`, `RecommendationService`, `RefundService`
 - `:50-51` `AddProblemDetails` + `AddExceptionHandler<ApiExceptionHandler>`
 - `:53-55` `AddControllers` + `JsonStringEnumConverter` (enum ใน JSON เป็นชื่อ เช่น `"OnSale"` แต่ใน DB เก็บเป็น smallint, D19)
-- `:61-63` `UseExceptionHandler()` และ `UseStatusCodePages()` (URL ที่ไม่มี -> 404 ก็ได้ body เป็น ProblemDetails)
-- `:65-69` OpenAPI `/openapi/v1.json` และ Scalar `/scalar` เฉพาะ Development
-- `:71` `app.MapControllers()`, `:76` `public partial class Program;` เปิดให้ `WebApplicationFactory<Program>` ในเทสต์ใช้ได้
+- `:59-68` **CORS** (D23): นโยบาย `WebUi` อ่าน origin ที่อนุญาตจาก config `Cors:AllowedOrigins` (`appsettings.json`: `http://localhost:5090`, `http://127.0.0.1:5090`) อนุญาต header และ method ทุกแบบ **ไม่ใช้ `AllowAnyOrigin`** และถ้าไม่มี config = ไม่อนุญาต origin ใดเลย (`?? []`); `:71-73` `app.UseCors(WebUiCorsPolicy)` วางเป็น middleware ตัวแรก เพื่อให้ ProblemDetails ของ 404/422 ที่ handler เขียน ก็มี CORS header และ UI อ่านได้
+- `:75-77` `UseExceptionHandler()` และ `UseStatusCodePages()` (URL ที่ไม่มี -> 404 ก็ได้ body เป็น ProblemDetails)
+- `:79-83` OpenAPI `/openapi/v1.json` และ Scalar `/scalar` เฉพาะ Development
+- `:85` `app.MapControllers()`, `:90` `public partial class Program;` เปิดให้ `WebApplicationFactory<Program>` ในเทสต์ใช้ได้
 
 ### 2.2 `Errors/`
 - `ApiException.cs`: exception ที่ service โยนเพื่อหยุด use case พร้อม status code. factory 4 ตัว:
@@ -213,6 +219,58 @@ Test: `SellerGamesApiTests.cs` (14 test) และ `SellerSalesApiTests.cs` (2 t
 - **ใช้กฎเดียวกับ Game List**: `GameListService.ToDto` เรียก `RefundRule.Check` เดียวกันเพื่อโชว์ `isRefundable` (`GameListService.cs:85`) ค่าที่ Game List บอกกับค่าที่ refund ตัดสินจึงมาจากกฎเดียว (ต่างได้เฉพาะเมื่อเวลาผ่านไปหรือมีการเล่นเพิ่มระหว่างสองคำขอ)
 
 
+### 2.12 Presentation Layer: `src/GameStore.PresentationLayer` (Web UI, D23)
+
+**ภาพรวม:** UI เป็น "หน้าเว็บเดียว" (single page) ที่เขียนด้วย HTML + CSS + JavaScript ธรรมดา ไม่มี framework (React ฯลฯ), ไม่มี npm และไม่มี build step ทุกคนเปิดไฟล์ `.js` อ่านได้เลย. UI **ไม่คุยกับฐานข้อมูลและไม่รู้กฎธุรกิจ**: ทุกปุ่มเรียก REST API แล้วแสดงผลที่ได้ (กฎ refund 14 วัน/120 นาที ตัดสินที่ `RefundRule` ฝั่ง API ที่เดียว). ตามชั้น: Presentation -> REST API (Domain) -> Data Access.
+
+**ฝั่งเซิร์ฟเวอร์ (`Program.cs`, 8 บรรทัด)** `src/GameStore.PresentationLayer/Program.cs`: สร้าง `WebApplication` แล้วมีแค่ `UseDefaultFiles()` ("/" -> `index.html`) กับ `UseStaticFiles()` (ส่งไฟล์ใน `wwwroot`) ไม่มี controller/service/DbContext. ฟังที่ `http://localhost:5090` (`Properties/launchSettings.json`). `GameStore.PresentationLayer.csproj` ไม่มี `ProjectReference` ไปโปรเจกต์อื่น (ตามกฎใน `CLAUDE.md`).
+
+**ไฟล์ใน `wwwroot`:**
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `index.html` | โครงหน้า: header (nav, ยอดเงิน, ตัวเลือก Demo account), `<main id="view">` ที่แต่ละหน้าวาดลงไป, `<div id="toasts">` สำหรับข้อความมุมจอ, แล้ว `<script>` โหลดไฟล์ js ตามลำดับ (`config` -> `api` -> `ui` -> ไฟล์แต่ละหน้า -> `app` ตัวสุดท้าย) |
+| `css/site.css` | สไตล์ธีมมืด |
+| `js/config.js` | `Config.apiBase = "http://localhost:5080"`, `pageSize`, รายชื่อ demo account (customer 1-3, seller 1-2). **เขียนตายตัว** เพราะ API ไม่มี endpoint list ลูกค้า/ผู้ขาย (D1 ไม่มี login) และต้องตรงกับ `SeedData.cs` |
+| `js/api.js` | ตัวช่วย `fetch` ตัวเดียวของทั้งแอป: `Api.get/post/put` + `Api.query` (ดูด้านล่าง) |
+| `js/ui.js` | ตัวช่วยสร้าง DOM: `Ui.h`, `Ui.show`, `Ui.toast`, `Ui.showError`, `Ui.money`, `Ui.table`, `Ui.gameCard`, `Ui.cover` ฯลฯ |
+| `js/app.js` | state ของ demo account (`App.role`, `App.id` เก็บใน `localStorage`), header/nav, `App.refreshCustomer()` (E04 + ยอดเงิน E19), hash routing `route()` และ `start()` |
+| `js/store.js` (E01/E02) | หน้า Store: ค้นหา + genre + ช่วงราคา + หน้า; ประกาศ `const Screens = {}` ตัวเก็บฟังก์ชันของทุกหน้า |
+| `js/game.js` (E03/E09/E07) | หน้ารายละเอียดเกม + Buy now / Add to cart; ซ่อนปุ่มซื้อถ้าเกมอยู่ใน Game List แล้ว |
+| `js/cart.js` (E07) | ตะกร้า เก็บใน `localStorage` (`gs.cart.<customerId>`) ไม่ใช่ในฐานข้อมูล; Buy all = order เดียว |
+| `js/library.js` (E09/E08/E10/E11) | My Game List: Play (+นาที) และ Refund (มี `window.confirm` ก่อน) |
+| `js/orders.js` (E08), `js/refunds.js` (E12) | ประวัติการซื้อ / ประวัติคำขอคืนเงิน |
+| `js/bank.js` (E19/E20) | ยอดเงิน, รายการล่าสุด, เติมเงิน |
+| `js/interests.js` (E04/E01/E05/E06/E07) | ตั้งความสนใจ + เกมแนะนำ |
+| `js/seller-games.js` (E13/E16/E17), `js/seller-form.js` (E01/E13/E14/E15), `js/seller-sales.js` (E18) | ฝั่ง Seller: รายการเกม + Publish/Unlist, ฟอร์มเพิ่ม/แก้, ยอดขาย |
+
+รวม `wwwroot/js` 15 ไฟล์ ประมาณ 670 บรรทัด. แผนผังหน้าจอ -> endpoint ละเอียดอยู่ที่ `src/GameStore.PresentationLayer/SCREEN-FLOW.md` และคอลัมน์ Screen ใน `docs/design/rest-api.md` §2.1.
+
+**`api.js`: UI เรียก API อย่างไร (`api.js:4-30`)**
+1. `Api.get("/api/genres")` เรียก `Api.request("GET", path)` (`:34`, `:37` post, `:40` put).
+2. `request` ประกอบ `Config.apiBase + path`, ถ้ามี body ใส่ header `Content-Type: application/json` และ `JSON.stringify(body)` (`:5-10`) แล้ว `await fetch(...)` (`:12`).
+3. ถ้า `fetch` เอง throw (API ไม่รัน หรือ **CORS บล็อก**) จะได้ข้อความ `Cannot reach the API at ... Is it running?` (`:13-16`).
+4. อ่านเป็นข้อความแล้ว `JSON.parse` (ว่างได้ = `null`) (`:18-19`).
+5. ถ้า `!response.ok` (400/404/409/422) เอา `data.detail` (หรือ `data.title`) ของ **ProblemDetails** ไปสร้าง `Error` พร้อม `error.status` แล้ว throw (`:24-29`) จึงไม่ต้องเขียนข้อความ error ซ้ำฝั่ง UI.
+6. ที่ปลายทาง `Ui.button(...)`/`Ui.action(...)` (`ui.js:69-80`) จับ error แล้วเรียก `Ui.showError` -> `Ui.toast("Error 422: ...")` และหน้าที่โหลดไม่สำเร็จใช้ `Ui.failScreen` (`ui.js:63`).
+
+**`Ui.show` และ `textContent` (ความปลอดภัยแบบ XSS)**
+- กฎของโค้ดชุดนี้: **ไม่ใช้ `innerHTML` เลย** (ค้นแล้วไม่พบใน `wwwroot/js` และ `index.html`). ข้อความที่มาจากผู้ใช้/ฐานข้อมูล เช่น ชื่อเกม, description, เหตุผล refund ถูกใส่เป็น text node เสมอ: `Ui.h(tag, attrs, ...children)` (`ui.js:4-16`) แปลงสตริงเป็น `document.createTextNode` ส่วน `Ui.show(root, ...children)` (`ui.js:21-24`) เรียก `replaceChildren` กับ node/text node, และตัวเลขยอดเงินใน header ใช้ `chip.textContent = ...` (`app.js:39`). ดังนั้นถ้ามีคนตั้งชื่อเกมเป็น `<script>alert(1)</script>` ก็จะถูกแสดงเป็นตัวอักษร ไม่ถูกรัน.
+- `Ui.h` ตั้ง event handler ด้วยแอตทริบิวต์ที่ขึ้นต้นด้วย `on` ผ่าน `addEventListener` (ไม่ใช่ `onclick="..."` เป็นสตริง HTML).
+
+**routing (`app.js`)**: `route()` อ่าน `location.hash` (เช่น `#/game/5` -> หน้า `game`, argument `5`) แล้วเรียก `Routes[role][ชื่อหน้า](view, argument)` ที่เป็นฟังก์ชันใน `Screens`. role = customer หรือ seller ต่างกัน เมื่อ hash ไม่ตรงกับ role จะเด้งไปหน้าแรกของ role. `hashchange` เรียก `route()` ซ้ำ. สลับ Demo account = `App.switchAccount` (เก็บ `gs.role` / `gs.id` ใน `localStorage`).
+
+**ไม่มี login ทำงานอย่างไร (D1 + D23):** ตัวเลือก Demo account คือ `<select>` ที่เติมจาก `Config.customers` / `Config.sellers`; ค่าที่เลือกคือ id ซึ่งถูกต่อเข้า URL เช่น `"/api/customers/" + App.id + "/orders"`. ไม่มี token หรือรหัสผ่าน ใครแก้ id ก็เรียกแทนคนอื่นได้ (เป็นข้อจำกัดที่ประกาศไว้ ไม่ใช่บั๊ก).
+
+**CORS (ฝั่ง API, `DomainLayer/Program.cs:59-73`)**: เบราว์เซอร์ถือว่า `http://localhost:5090` (UI) กับ `http://localhost:5080` (API) เป็นคนละ origin (ต่างกันที่ port) จึง **บล็อก** ไม่ให้ JavaScript อ่านผลของ `fetch` เว้นแต่ API ส่ง header `Access-Control-Allow-Origin` ของ origin นั้น. เราจึงเปิด `AddCors` ด้วย origin ใน `Cors:AllowedOrigins` ของ `appsettings.json` เท่านั้น (ไม่ใช่ `*`). คำขอแบบ `POST` ที่มี `Content-Type: application/json` ทำให้เบราว์เซอร์ส่ง **preflight** (`OPTIONS`) ก่อน; `UseCors` เป็น middleware ตัวแรกจึงตอบ preflight เองได้. ไฟล์ `.http` ไม่ใช่เบราว์เซอร์ จึงไม่ติด CORS. ถ้าเปิด UI จาก origin อื่น (เช่น คนละ port) จะเห็น `Cannot reach the API` ทั้งที่ API รันอยู่ -> เพิ่ม origin ใน `Cors:AllowedOrigins`.
+
+### 2.13 สคริปต์ `run.cmd` / `run.ps1` / `stop.cmd` / `stop.ps1` (root)
+
+- `run.cmd` เป็นตัวห่อบรรทัดเดียว เรียก `powershell -NoProfile -ExecutionPolicy Bypass -File run.ps1 <args>` (ดับเบิลคลิกได้).
+- `run.ps1` ทำตามลำดับ: (1) ตรวจ .NET 10 SDK (2) ตรวจ PostgreSQL ที่ `localhost:5432` (3) ถ้าไม่มี `appsettings.Development.local.json` (หรือใช้ `-SetPassword`) ถามรหัสผ่านผู้ใช้ `postgres` แล้วเขียน connection string ลงไฟล์นั้น (git-ignored) (4) ตรวจว่า port 5080/5090 ว่าง (5) `dotnet tool restore` + `dotnet build GameStore.sln` (6) ถ้าใส่ **`-Reset`** จะ `dotnet ef database drop --force` ก่อน แล้ว `dotnet ef database update` (ฐานข้อมูลกลับเป็น seed) (7) เปิด 2 หน้าต่าง PowerShell: `dotnet run --no-build --project src/GameStore.DomainLayer` (API :5080) และ `... PresentationLayer` (UI :5090) แล้วรอจนทั้งคู่ตอบ. `-NoBrowser` เป็นพารามิเตอร์ที่ประกาศไว้.
+- `stop.ps1` หา process ที่ฟัง port 5080/5090 แล้ว `Stop-Process` **เฉพาะ** process ที่ไฟล์โปรแกรมอยู่ใต้โฟลเดอร์ repo นี้ (process ของที่อื่นไม่ถูกแตะ). `stop.cmd` เป็นตัวห่อเหมือน `run.cmd`.
+- ใช้เดโมจริง: `run.cmd -Reset` ทุกครั้ง (ดู `docs/demo-script.md`).
+
 ---
 
 ## 3. Request trace แบบเต็ม
@@ -230,7 +288,7 @@ Content-Type: application/json
 
 ลำดับการทำงาน:
 
-1. **Routing**: `app.MapControllers()` (`Program.cs:71`) หา `OrdersController` จาก `[Route("api")]` (`OrdersController.cs:9`)
+1. **Routing**: `app.MapControllers()` (`Program.cs:85`) หา `OrdersController` จาก `[Route("api")]` (`OrdersController.cs:9`)
    + `[HttpPost("customers/{customerId}/orders")]` (`:13`). model binding: `customerId` จาก URL, `request` จาก JSON body (`BuyGamesRequest`)
 2. **Controller** `OrdersController.BuyGames` (`:14-19`): เรียก `purchaseService.BuyGamesAsync(customerId, request)` (`:16`) แล้วคืน `Created(...)` (201). ไม่มี logic อื่น
 3. **Service** `PurchaseService.BuyGamesAsync` (`PurchaseService.cs:17-87`; `GetOrdersAsync` ย้ายไป `OrderHistoryService` แล้ว ไฟล์นี้จึงมีแต่การซื้อ):
@@ -457,7 +515,7 @@ Npgsql provider แก้โดยสร้าง `SELECT setval(pg_get_serial_s
 ข้อยกเว้น: `genres` ไม่ใช้ identity จึงกำหนด id เอง (D8).
 
 ### 4.7 `ApiException` + `ApiExceptionHandler` -> ProblemDetails
-Service โยน `ApiException.NotFound("...")` เป็นต้น -> middleware `UseExceptionHandler()` (`Program.cs:61`) เรียก `ApiExceptionHandler.TryHandleAsync` (`ApiExceptionHandler.cs:14`)
+Service โยน `ApiException.NotFound("...")` เป็นต้น -> middleware `UseExceptionHandler()` (`Program.cs:75`) เรียก `ApiExceptionHandler.TryHandleAsync` (`ApiExceptionHandler.cs:14`)
 -> ตั้ง status และเขียน `ProblemDetails` (status, title, detail). Error ที่ไม่คาดคิดได้ 500 จาก default handler. ความผิดพลาดของ JSON/ชนิดข้อมูล ได้ 400 จาก `[ApiController]` เอง (`Program.cs:53`).
 ตารางสถานะ: 400 input ไม่ถูก, 404 ไม่พบ, 409 ขัดแย้ง (มีเกมแล้ว), 422 ผิดกฎธุรกิจ (เงินไม่พอ, frozen, เกมไม่ได้ขาย).
 
@@ -516,6 +574,14 @@ Service โยน `ApiException.NotFound("...")` เป็นต้น -> middle
 3. `dotnet ef database update ...` แล้วเรียก `GET /api/genres` (`.http:19-23`) ต้องเห็น genre ใหม่
 4. อัปเดตเทสต์/เอกสารที่ระบุจำนวน genre = 8 (เช่น `data-dictionary.md`, เทสต์ที่นับ genre ถ้ามี)
 
+### 5.5 เพิ่มปุ่ม/หน้าใน Web UI ที่เรียก endpoint ที่มีอยู่ (ตัวอย่าง: ปุ่ม Unlist เป็นต้นแบบ)
+
+1. ดู endpoint ใน `docs/design/rest-api.md` (เช่น E17 `POST /api/sellers/{sellerId}/games/{gameId}:unlist`).
+2. ในไฟล์หน้านั้น (เช่น `js/seller-games.js`) สร้างปุ่มด้วย `Ui.button("Unlist", async () => { await Api.post(base + id + ":unlist"); ... })` — `Ui.button` จัดการ disable ปุ่มและแสดง error เป็น toast ให้ (`ui.js:69-80`).
+3. หลังสำเร็จให้วาดหน้าใหม่ (`await Screens.sellerGames(root)`) และแสดงผลด้วย `Ui.h` / `textContent` เท่านั้น (ห้าม `innerHTML`).
+4. หน้าใหม่: สร้าง `js/xxx.js` ที่กำหนด `Screens.xxx = async function (root, arg) {...}`, เพิ่ม `<script src="js/xxx.js">` ใน `index.html` **ก่อน** `app.js`, เพิ่มชื่อใน `Routes` และ `navLinks()` ของ `app.js`, แล้วอัปเดต `SCREEN-FLOW.md` (frontend-engineer เป็นเจ้าของ).
+5. ถ้า API ตอบ CORS error: ตรวจ `Cors:AllowedOrigins` ใน `appsettings.json` ว่ามี origin ของ UI.
+
 ---
 
 ## 6. Glossary
@@ -524,7 +590,19 @@ Service โยน `ApiException.NotFound("...")` เป็นต้น -> middle
 |---|---|
 | Domain Layer | ชั้นกฎธุรกิจ + REST API (`GameStore.DomainLayer`) |
 | Data Access Layer | ชั้นข้อมูล: entity + `DbContext` + migration (`GameStore.DataAccessLayer`) |
-| Presentation Layer | ชั้น UI: **ไม่มี**ในเฟสนี้ เดโมด้วย `.http` |
+| Presentation Layer | ชั้น UI: Web UI แบบ static ใน `src/GameStore.PresentationLayer` เรียกเฉพาะ REST API (D23) |
+| Static web | หน้าเว็บที่เป็นไฟล์ HTML/CSS/JS ส่งตามที่เป็น ไม่มีการประมวลผลฝั่งเซิร์ฟเวอร์ต่อคำขอ |
+| CORS (Cross-Origin Resource Sharing) | กติกาของเบราว์เซอร์: JS จากอีก origin (ต่าง port ก็ต่าง origin) อ่านผลของ API ได้ก็ต่อเมื่อ API อนุญาต; ตั้งที่ `Program.cs` + `Cors:AllowedOrigins` |
+| Origin | scheme + host + port เช่น `http://localhost:5090` |
+| Preflight | คำขอ `OPTIONS` ที่เบราว์เซอร์ส่งถามก่อน (เช่นก่อน POST JSON ข้าม origin) |
+| `fetch` | ฟังก์ชันของเบราว์เซอร์สำหรับเรียก HTTP จาก JavaScript (`api.js`) |
+| Hash routing | เปลี่ยนหน้าด้วยส่วน `#/...` ของ URL โดยไม่โหลดหน้าเว็บใหม่ (`app.js`) |
+| `textContent` / text node | วิธีใส่ข้อความลง DOM แบบเป็นตัวอักษร ไม่แปลเป็น HTML (กัน XSS) |
+| XSS (Cross-Site Scripting) | การแทรก script ผ่านข้อความที่ผู้ใช้ป้อน; กันด้วยการไม่ใช้ `innerHTML` |
+| Toast | กล่องข้อความมุมจอที่หายเอง (`Ui.toast`) |
+| Demo account | ตัวเลือกใน header เลือก customer/seller จากรายชื่อตายตัว (ไม่มี login, D1) |
+| `localStorage` | ที่เก็บข้อมูลของ browser (ใช้เก็บ account ที่เลือกและตะกร้า) |
+| `run.cmd -Reset` | สคริปต์เปิดทั้งระบบ; `-Reset` = drop DB แล้ว migrate กลับเป็น seed |
 | Controller | class รับ HTTP เรียก service แล้วคืน DTO |
 | Service | class ที่มีกฎธุรกิจและใช้ `DbContext` |
 | DTO (Data Transfer Object) | record สำหรับ request/response ไม่ใช่ entity |

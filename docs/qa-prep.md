@@ -1,6 +1,6 @@
 # Q&A prep: คำถามที่อาจารย์น่าจะถาม (GameStore, SASD 2026, Group 4, Problem B)
 
-อ้างอิงเฉพาะสิ่งที่มีอยู่ในโค้ดจริงตอนนี้ (slice S0-S5). เลขบรรทัดตรวจแล้วกับไฟล์ปัจจุบัน ถ้าโค้ดเลื่อน ให้ค้นด้วยชื่อ method.
+อ้างอิงเฉพาะสิ่งที่มีอยู่ในโค้ดจริงตอนนี้ (slice S0-S5 และ Web UI D23). เลขบรรทัดตรวจแล้วกับไฟล์ปัจจุบัน ถ้าโค้ดเลื่อน ให้ค้นด้วยชื่อ method.
 รายละเอียดโค้ดอยู่ใน `docs/code-walkthrough.md` (หัวข้อที่อ้างเป็น "WT x.y"), เหตุผลการออกแบบอยู่ใน `docs/design/decisions.md` (D1-D20).
 คำตอบสั้น ๆ พร้อมพูด; ถ้าถูกถามต่อ ให้เปิดไฟล์ที่อ้าง.
 
@@ -9,7 +9,7 @@
 ## A. สถาปัตยกรรมและการออกแบบ
 
 **1. ทำไมแบ่งเป็นชั้นแบบนี้ (layers)?**
-ใช้ classic layered architecture ตามที่วิชากำหนด: Domain Layer (`GameStore.DomainLayer`: Controller, Service, Bank, DTO) กับ Data Access Layer (`GameStore.DataAccessLayer`: Entity, `DbContext`, migration). Presentation Layer ยังไม่มีในเฟสนี้ เดโมด้วยไฟล์ `.http`. ข้อดี: แต่ละชั้นมีหน้าที่เดียว ทุกคนในทีมหาโค้ดเจอ (Controller = HTTP, Service = กฎธุรกิจ, `DbContext` = ข้อมูล). กฎ: DomainLayer อ้าง DataAccessLayer ได้ ไม่ให้กลับกัน. ดู `CLAUDE.md` (Layer map), WT 1.
+ใช้ classic layered architecture ตามที่วิชากำหนด: Domain Layer (`GameStore.DomainLayer`: Controller, Service, Bank, DTO) กับ Data Access Layer (`GameStore.DataAccessLayer`: Entity, `DbContext`, migration). Presentation Layer เป็น Web UI แบบ static (`GameStore.PresentationLayer`) ที่เรียกเฉพาะ REST API (D23); ไฟล์ `.http` เป็น client เดโมตัวที่สอง. ข้อดี: แต่ละชั้นมีหน้าที่เดียว ทุกคนในทีมหาโค้ดเจอ (Controller = HTTP, Service = กฎธุรกิจ, `DbContext` = ข้อมูล). กฎ: DomainLayer อ้าง DataAccessLayer ได้ ไม่ให้กลับกัน. ดู `CLAUDE.md` (Layer map), WT 1.
 
 **2. ทำไมไม่ใช้ Repository, MediatR, AutoMapper, CQRS?**
 เป็นกฎ Simplicity ของทีม: ทุกคนต้องอธิบายและแก้ทุกส่วนได้. `DbContext` ของ EF Core เป็นทั้ง unit of work และ repository อยู่แล้ว การห่ออีกชั้นไม่ได้ช่วยในขนาดโปรเจกต์นี้ (โค้ดเขียนเองไม่ถึง ~2,000 บรรทัด). Service ใช้ `DbContext` ตรง ๆ เช่น `PurchaseService.cs:14`. การแมป entity เป็น DTO ทำด้วยมือ เช่น `PurchaseService.cs:170-179`.
@@ -21,13 +21,13 @@
 (1) entity มี navigation property วนกัน (Order <-> OrderItem) ทำให้ serialize แล้วไม่ปลอดภัย (2) ไม่ต้องรั่วคอลัมน์ภายใน และแยกรูปแบบ API (`rest-api.md`) ออกจากรูปแบบตาราง (3) request DTO ใช้ชนิด nullable (`List<int>?`, `int?`) เพื่อให้ค่าที่ขาดได้ 400 พร้อมข้อความของเราเอง. DTO เป็น `record` ล้วน ๆ อยู่ใน `Dtos/` (เช่น `RefundDtos.cs`). กฎ: Controller คืน DTO ไม่คืน entity. WT 2.6.
 
 **5. ทำไมระบุตัวผู้ใช้ด้วย id ใน URL ทำไมไม่มี login?**
-D1 (ทีมอนุมัติแล้ว): เฟสนี้ไม่มี login เพื่อให้เดโมผ่าน `.http` ง่ายและไม่มีโค้ด security ที่ทีมต้องอธิบาย และ login ไม่อยู่ใน R1/R2/O1-O3. เป็น limitation ที่รู้ตัว: ใครรู้ id ก็เรียกแทนคนอื่นได้. เฟสถัดไป (UC-20) เพิ่ม JWT แล้วเช็กว่า user ที่ login ตรงกับ id ใน URL โดย route ไม่ต้องเปลี่ยน. ส่วนการใช้ id ใน URL เองเป็นสไตล์ REST: ทรัพยากรอยู่ใต้เจ้าของ เช่น `customers/{customerId}/game-list`.
+D1 (ทีมอนุมัติแล้ว): เฟสนี้ไม่มี login (Web UI ใช้ตัวเลือก Demo account แทน ดูข้อ 49) เพื่อให้เดโมง่ายและไม่มีโค้ด security ที่ทีมต้องอธิบาย และ login ไม่อยู่ใน R1/R2/O1-O3. เป็น limitation ที่รู้ตัว: ใครรู้ id ก็เรียกแทนคนอื่นได้. เฟสถัดไป (UC-20) เพิ่ม JWT แล้วเช็กว่า user ที่ login ตรงกับ id ใน URL โดย route ไม่ต้องเปลี่ยน. ส่วนการใช้ id ใน URL เองเป็นสไตล์ REST: ทรัพยากรอยู่ใต้เจ้าของ เช่น `customers/{customerId}/game-list`.
 
 **6. ทำไม route แบบ `game-list/5:refund` (resource + `:verb`)?**
 action ที่ไม่ใช่ CRUD (play, refund, publish, unlist, deposit) ไม่เหมาะกับ PUT/DELETE ตรง ๆ จึงใช้ `:verb` ต่อท้าย resource (รูปแบบเดียวกับ Google API design). ตกลงไว้ใน `CLAUDE.md` (Conventions) และ `rest-api.md`; พิสูจน์ว่า routing ใช้ได้จริงตั้งแต่ S0.
 
 **7. ทำไมใช้ exception (`ApiException`) แทนการคืน Result?**
-Service ยังเป็น method ธรรมดาที่คืน DTO และ error ทุกชนิดผ่านจุดเดียว: `ApiExceptionHandler` แปลงเป็น ProblemDetails (`ApiException.cs:20-29` มี factory 4 ตัว, `ApiExceptionHandler.cs`). ลงทะเบียนที่ `Program.cs:50-51`, `:61`. โค้ด controller เลยสั้น. WT 4.7.
+Service ยังเป็น method ธรรมดาที่คืน DTO และ error ทุกชนิดผ่านจุดเดียว: `ApiExceptionHandler` แปลงเป็น ProblemDetails (`ApiException.cs:20-29` มี factory 4 ตัว, `ApiExceptionHandler.cs`). ลงทะเบียนที่ `Program.cs:50-51`, `:75`. โค้ด controller เลยสั้น. WT 4.7.
 
 **8. ทำไม error เป็น ProblemDetails และเลือก status code อย่างไร?**
 ProblemDetails คือรูปแบบ JSON มาตรฐาน (RFC 9457: `title`, `status`, `detail`) client อ่านง่ายและเหมือนกันทุก endpoint. ใช้ 400 = input ไม่ถูก (เช่น gameIds ว่าง), 404 = ไม่พบ, 409 = ขัดแย้งกับสถานะปัจจุบัน (มีเกมแล้ว), 422 = ผิดกฎธุรกิจ (เงินไม่พอ, frozen, เกมไม่ได้ขาย, refund ไม่ผ่านกฎ). `rest-api.md` มีตาราง error.
@@ -176,10 +176,35 @@ unit test ของกฎ (`RefundRuleTests.cs`, ไม่ใช้ DB) + API te
 ## H. ข้อจำกัดและเฟสถัดไป
 
 **45. ระบบนี้ยังขาดอะไร (limitations) ที่ควรบอกตรง ๆ?**
-(1) ไม่มี login/authorization (D1) ใครรู้ id ก็เรียกแทนได้ (2) ธนาคารเป็นการจำลองใน DB เดียว (3) E20 เติมเงินยังไม่มีเพดานบน: จำนวนที่ใหญ่เกิน `numeric(12,2)` จะเป็น 500 (คำถามเปิด T1 ของทีม) (4) ไม่มี UI (เดโมด้วย `.http`) (5) seller ได้รับการคำนวณรายได้แต่ไม่มีการจ่ายเงิน (D18) (6) คำถามเปิดของทีมที่ยังรอคำตอบ: T4 (double-click เมื่อเงินพอชุดเดียว) และ T5 (PUT ลบ genre ทั้งหมดของเกม OnSale ได้หรือไม่) ดู `docs/progress.md`.
+(1) ไม่มี login/authorization (D1) ใครรู้ id ก็เรียกแทนได้ (2) ธนาคารเป็นการจำลองใน DB เดียว (3) E20 เติมเงินเกิน 1,000,000.00 ต่อครั้งได้ 400 (D21 กัน `numeric(12,2)` overflow) (4) UI เป็น static JS แบบง่าย: ไม่มี test อัตโนมัติ, รายชื่อ demo account เขียนตายตัว (5) seller ได้รับการคำนวณรายได้แต่ไม่มีการจ่ายเงิน (D18) (6) T5 ตัดสินแล้วเป็น D22 (แก้เกม OnSale แล้วไม่เหลือ genre = 400); คำถามเปิดอื่นดู `docs/progress.md`.
 
 **46. ถ้ามีเวลาเพิ่มจะทำอะไรต่อ?**
-JWT login (UC-20) โดยเช็ก user กับ id ใน URL (D1), ธนาคารจริงผ่าน `IBankService` (ดูข้อ 19), UI ที่คุยผ่าน REST API เท่านั้น, เพดานเติมเงิน (T1), และการตรวจพฤติกรรมซื้อ-เล่น-คืน (ข้อ 31).
+JWT login (UC-20) โดยเช็ก user กับ id ใน URL (D1), ธนาคารจริงผ่าน `IBankService` (ดูข้อ 19), test อัตโนมัติของ UI, และการตรวจพฤติกรรมซื้อ-เล่น-คืน (ข้อ 31).
+
+---
+
+## I. Web UI (Presentation Layer, D23)
+
+**47. ทำไม UI เป็น static HTML/JS ธรรมดา ไม่ใช้ React/Angular?**
+กฎข้อ 2 ของวิชา: ทุกคนต้องอธิบายและแก้ได้ทุกบรรทัด และกฎ Simplicity ใน `CLAUDE.md`. ไม่มี npm/bundler/JSX/state library; เปิดไฟล์ `.js` อ่านแล้วเห็นว่าปุ่มไหนเรียก endpoint ไหน (`wwwroot/js` 15 ไฟล์ ~670 บรรทัด, ไฟล์ละหนึ่งหน้า). เสิร์ฟด้วย ASP.NET Core ตัวเล็ก (`PresentationLayer/Program.cs` มีแค่ `UseDefaultFiles` + `UseStaticFiles`) จึงรันด้วย `dotnet run` เหมือน API. ข้อเสีย: ไม่มี component/type check, หน้าจอเยอะขึ้นจะดูแลยาก; เฟสนี้จุดประสงค์คือโชว์ layer และเรียก API ไม่ใช่ UI ที่ซับซ้อน. ดู D23 ทางเลือก (a)-(d), WT 2.12.
+
+**48. ทำไมต้องมี CORS และตั้งไว้อย่างไร?**
+UI อยู่ `http://localhost:5090` ส่วน API อยู่ `:5080`: ต่าง port = ต่าง origin เบราว์เซอร์จึงบล็อกไม่ให้ JavaScript อ่านผลของ `fetch` เว้นแต่ API อนุญาต. เราอนุญาตเฉพาะ origin ใน `Cors:AllowedOrigins` ของ `appsettings.json` (ไม่ใช้ `AllowAnyOrigin`) ที่ `Program.cs:59-68` และเรียก `app.UseCors` เป็น middleware ตัวแรก (`:73`) เพื่อให้ตอบ preflight `OPTIONS` ได้ และให้ ProblemDetails ของ 404/422 ก็มี CORS header (UI อ่านข้อความ error ได้). ไม่มี config = ไม่อนุญาตใครเลย (`?? []`). `.http` ไม่ใช่เบราว์เซอร์ จึงไม่ต้องใช้ CORS. อาการเมื่อพลาด: UI ขึ้น `Cannot reach the API...` ทั้งที่ API รันอยู่ (`api.js:13-16`).
+
+**49. ไม่มี login แล้ว UI รู้ได้อย่างไรว่าเป็นใคร (demo account)?**
+D1 ไม่เปลี่ยน: ที่ header มีตัวเลือก Demo account (customer 1-3 / seller 1-2) เติมจาก `Config.customers` / `Config.sellers` ใน `config.js` ซึ่งเขียนตายตัวให้ตรงกับ `SeedData.cs` เพราะ API ไม่มี endpoint list ผู้ใช้. ค่าที่เลือก (`App.role`, `App.id`) เก็บใน `localStorage` แล้วต่อเข้า URL เช่น `/api/customers/2/orders`. ไม่มี token จึงไม่ปลอดภัยเชิงจริง (ใครแก้ id ก็ได้) เป็นข้อจำกัดที่บอกตรง ๆ; UC-20 JWT login เป็นเฟสถัดไป. ดู `app.js` `switchAccount`.
+
+**50. UI ป้องกัน XSS อย่างไร?**
+ไม่ใช้ `innerHTML` เลย (ค้นแล้วไม่พบใน `wwwroot`). ข้อความทุกอย่างที่มาจากข้อมูล (ชื่อเกม, description, เหตุผล refund) ถูกสร้างเป็น text node ผ่าน `Ui.h` (`ui.js:4-16`) / `Ui.show` (`ui.js:21-24`) และ `textContent` (`app.js:39`) ดังนั้น `<script>` ในชื่อเกมถูกแสดงเป็นตัวอักษร ไม่ถูกรัน. event handler ผูกด้วย `addEventListener` ไม่ใช่สตริง `onclick="..."`. ฝั่ง API ไม่ได้ sanitize ข้อความ (เก็บตามที่ส่งมา) เราพึ่งการ escape ตอนแสดงผลที่ UI. ข้อจำกัด: ยังไม่มี Content-Security-Policy.
+
+**51. ทำไมปุ่ม Refund ยังกดได้ทั้งที่ป้าย Not refundable? UI ตรวจกฎเองไหม?**
+ไม่ตรวจเอง: ป้าย Refundable/Not refundable มาจาก `isRefundable` ที่ API คำนวณด้วย `RefundRule` (E09) ส่วนการตัดสินจริงทำที่ `POST ...:refund` (E11) ฝั่ง API ที่เดียว ผลลัพธ์ปฏิเสธแสดงเป็น toast `Error 422` พร้อมเหตุผล และบันทึกเป็น Rejected (D6). เหตุผลที่ไม่เขียนกฎซ้ำใน JavaScript: กฎจะมีสองที่แล้วคลาดกันได้ และเดโมได้เห็นว่ากฎอยู่ที่ Domain Layer. ดู `library.js` และ D23.
+
+**52. UI เรียกฐานข้อมูลโดยตรงหรือเปล่า และมีกฎธุรกิจอยู่ใน UI ไหม?**
+ไม่. `PresentationLayer.csproj` ไม่มี `ProjectReference` ใด ๆ และไม่มีโค้ดต่อ DB; UI เรียกผ่าน `Api.request` (`api.js:4`) ไปที่ `Config.apiBase` เท่านั้น. ส่วนที่ UI เก็บเองมีแค่ตะกร้า (`localStorage`) และ demo account. จำนวนเงินทุกอย่างคำนวณที่ API (UI แค่แสดงยอดรวมในตะกร้า แต่ราคาที่ตัดจริงมาจาก DB ตอนซื้อ ดู หมวด C).
+
+**53. เปิดระบบทั้งหมดและรีเซ็ตข้อมูลเดโมอย่างไร?**
+`run.cmd -Reset` (เรียก `run.ps1`): ตรวจ .NET 10 และ PostgreSQL :5432 -> build -> drop แล้ว migrate DB กลับเป็น seed -> เปิด API :5080 กับ UI :5090 ในสองหน้าต่าง; `stop.cmd` หยุดเฉพาะ process ของ repo นี้. ดู WT 2.13 และ `docs/demo-script.md`.
 
 ---
 
@@ -187,4 +212,4 @@ JWT login (UC-20) โดยเช็ก user กับ id ใน URL (D1), ธ�
 - Endpoint 20 รายการ, ตาราง 12, service 10 ตัว (`Program.cs:37-46`), controller 7 ตัว (`Genres`, `Games`, `Customers`, `Orders`, `GameList`, `Bank`, `SellerGames`)
 - เทสต์ 86, `.http` 73 request, design decision D1-D22
 - Refund: 14 วัน (ครบพอดีคืนได้) และ < 120 นาที (120 พอดีคืนไม่ได้)
-- Port 5080, Scalar `/scalar`, DB `gamestore` (เดโม) และ `gamestore_test` (เทสต์)
+- Port API 5080, Web UI 5090, Scalar `/scalar`, DB `gamestore` (เดโม) และ `gamestore_test` (เทสต์)

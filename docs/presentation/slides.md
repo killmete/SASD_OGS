@@ -49,14 +49,14 @@ SASD 2026 · **Group 4** · Problem B
 | นายธนภูมิ ด้วงมาก | 67102010515 |
 | นายพณพัฒน์ เขื่อนข่ายแก้ว | 67102010522 |
 
-Domain Layer (ASP.NET Core Web API, .NET 10) · Data Access Layer (EF Core 10) · PostgreSQL 18
+Presentation Layer (Web UI) · Domain Layer (ASP.NET Core Web API, .NET 10) · Data Access Layer (EF Core 10) · PostgreSQL 18
 
 ---
 
 <!-- _class: small -->
 # 1. โจทย์และขอบเขต (Problem and scope)
 
-ร้านขายเกมออนไลน์ แบบ Steam / GOG: ลูกค้าซื้อเกม (จำลองการตัดเงินจากบัญชีธนาคาร) มี Game List และขอคืนเงินได้, ผู้ขายเพิ่มเกม. **ไม่มี UI**: demo ผ่านไฟล์ `.http`
+ร้านขายเกมออนไลน์ แบบ Steam / GOG: ลูกค้าซื้อเกม (จำลองการตัดเงินจากบัญชีธนาคาร) มี Game List และขอคืนเงินได้, ผู้ขายเพิ่มเกม. มี **Web UI** (static HTML/JS) ที่เรียกเฉพาะ REST API; ไฟล์ `.http` เป็น client เดโมที่สอง
 
 | Requirement | สิ่งที่โจทย์ต้องการ | สถานะ | Use case | Endpoint |
 |---|---|---|---|---|
@@ -66,9 +66,9 @@ Domain Layer (ASP.NET Core Web API, .NET 10) · Data Access Layer (EF Core 10) �
 | **O2** | ค้นหาเกมตามความสนใจ | **done** | UC-01, 06 | E02, E05, E06 |
 | **O3** | Refund | **done** | UC-05 | E11, E12 |
 
-**Next phase (ยังไม่ทำ):** UC-20 Register/login (JWT), UC-21 Wishlist, UC-22 Review, UC-23 Admin อนุมัติเกม, UC-24 ส่วนลด, และ Presentation Layer (UI)
+**Next phase (ยังไม่ทำ):** UC-20 Register/login (JWT), UC-21 Wishlist, UC-22 Review, UC-23 Admin อนุมัติเกม, UC-24 ส่วนลด
 
-ทีมเป็นเจ้าของ design: AI เสนอ ทีมอนุมัติ (D1-D22 อนุมัติเมื่อ 3 ธ.ค. 2026)
+ทีมเป็นเจ้าของ design: AI เสนอ ทีมอนุมัติ (D1-D23 อนุมัติเมื่อ 3 ธ.ค. 2026)
 
 ---
 
@@ -212,10 +212,13 @@ Domain Layer (ASP.NET Core Web API, .NET 10) · Data Access Layer (EF Core 10) �
 
 # 8. C4 Container diagram
 
+<!-- TODO: img/Containers.png ที่ export ไว้ก่อนมี Web UI (ยังเขียนว่า "No UI in this phase"). หลังทีม re-export จาก docs/design/c4-container.dsl (มี container Web UI แล้ว) ให้เปลี่ยนภาพด้านล่างเป็น img/Containers.png -->
+
 ![w:1130](img/c4-container-fallback.png)
 
-- ภาพนี้เป็น **fallback** (Mermaid) ของ `docs/design/c4-container.dsl`
-- **รอทีม export ภาพจริงจาก Structurizr** (playground.structurizr.com) แล้วนำมาแทนที่
+- ภาพนี้เป็น **fallback** (Mermaid) ของ `docs/design/c4-container.dsl` ที่มี **Web UI** (static, :5090) → REST API (:5080) ผ่าน HTTP/JSON
+- **รอทีม re-export ภาพจริงจาก Structurizr** (ไฟล์เดิมทำก่อนเพิ่ม UI) แล้วนำมาแทนที่
+- Web UI เรียกเฉพาะ REST API (ไม่แตะ DB); browser ข้าม origin ได้เพราะ CORS ที่ API
 - Domain Layer เรียกได้เฉพาะ Data Access Layer (ไม่ย้อนกลับ); ธนาคารจำลองอยู่ใน DB เดียวกัน (D2)
 
 ---
@@ -225,12 +228,13 @@ Domain Layer (ASP.NET Core Web API, .NET 10) · Data Access Layer (EF Core 10) �
 <div class="cols">
 <div class="center">
 
-![h:610](img/erd.png)
+![h:560](img/dbdiagram.png)
 
 </div>
 <div class="side">
 
-- 12 ตาราง ชื่อ snake_case ตรงกับ `erd.dbml`
+- ภาพจาก dbdiagram.io (`erd.dbml`)
+- 12 ตาราง ชื่อ snake_case
 - **Many-to-many:** `game_genres`, `customer_interests` (composite PK)
 - **Game List** = `game_list_entries`, unique `(customer_id, game_id)`
 - `order_items` เก็บ `unit_price` ที่จ่ายจริง
@@ -328,12 +332,57 @@ Domain Layer (ASP.NET Core Web API, .NET 10) · Data Access Layer (EF Core 10) �
 
 - Requested เป็นสถานะชั่วคราวใน request เดียว **ไม่ถูกบันทึก**; Approved / Rejected เป็นสถานะสุดท้าย (ขอใหม่ = แถวใหม่)
 - Frozen: ทุกการเคลื่อนไหวเงินได้ **422**; ไม่มี endpoint เปลี่ยนค่า (มาจาก seed เท่านั้น, D13)
-- ไม่มี screen flow: เฟสนี้ **ไม่มี UI** (demo ผ่าน `.http`)
+
+---
+
+<!-- _class: small -->
+# 14. Web UI (Presentation Layer) 1/2: screen flow
+
+หน้าเดียว (single page) + hash routing ไม่มี login (D1): มุมขวาบนเลือก **Demo account** (customer 1-3 / seller 1-2) แล้วเอา id ไปใส่ URL ของ API
+
+| Screen | Route | Endpoint | ทำอะไร |
+|---|---|---|---|
+| Store | `#/store` | E01, E02 | ค้นหา: ชื่อ + genre + ช่วงราคา + หน้า |
+| Game detail | `#/game/{id}` | E03, E09, E07 | ป้าย "owned", **Buy now** หรือ Add to cart |
+| Cart | `#/cart` | E07 | Buy all (ตะกร้าเก็บใน `localStorage` ของ browser) |
+| My Game List | `#/library` | E09, E08, E10, E11 | เล่น (+นาที), **Refund** (confirm dialog + เหตุผล) |
+| Orders / Refunds | `#/orders` `#/refunds` | E08 / E12 | ประวัติซื้อ / ประวัติคำขอคืนเงิน |
+| Bank | `#/bank` | E19, E20 | ดูยอด, เติมเงิน (demo) |
+| For you | `#/interests` | E04, E01, E05, E06 | ตั้ง interest + เกมแนะนำ |
+| Seller | `#/seller-games` `#/seller-form` `#/seller-sales` | E13-E18 | เพิ่ม/แก้, **Publish / Unlist**, ยอดขาย |
+
+- error จาก API (400/404/409/422) แสดงเป็น **toast**: `Error 422: ...` โดยใช้ `detail` ของ ProblemDetails ตรง ๆ: **กฎธุรกิจอยู่ที่ Domain Layer ที่เดียว** UI ไม่เขียนกฎซ้ำ
+- UI เรียกเฉพาะ REST API (`fetch`) ไม่แตะ DB; แสดงข้อความด้วย `textContent` (ไม่ใช้ `innerHTML`) กัน XSS
+
+---
+
+<!-- _class: small -->
+# 15. Web UI 2/2: ตัวอย่างหน้าจอ
+
+<div class="cols">
+<div class="center">
+
+**Store** (Somchai)
+
+![h:330](img/ui-store.jpg)
+
+</div>
+<div class="center">
+
+**My Game List**: เกม 1 เล่น 45 นาที, เกินกำหนด 14 วัน = Not refundable
+
+![h:330](img/ui-game-list.jpg)
+
+</div>
+</div>
+
+- โครงโค้ด: `wwwroot/js/` 15 ไฟล์ (~670 บรรทัด) ไม่มี framework / build step: `api.js` (fetch + ProblemDetails), `ui.js` (helper `Ui.h` / `Ui.show` / `Ui.toast`), `app.js` (header + routing), ไฟล์ละหนึ่งหน้า
+- API อนุญาต origin ของ UI ด้วย **CORS** (`Cors:AllowedOrigins`, `Program.cs:59-68`, `UseCors` :73) เพราะ UI :5090 กับ API :5080 คนละ origin
 
 ---
 
 <!-- _class: tiny -->
-# 14. REST API (1/2): controller signature + use case
+# 16. REST API (1/2): controller signature + use case
 
 20 endpoints · `[ApiController]` `[Route("api")]` · ทุกเมธอดจริงเป็น `async Task<ActionResult<...>>` (ย่อให้อ่านง่าย)
 
@@ -365,7 +414,7 @@ List<OrderDto> GetOrders(int customerId)
 ---
 
 <!-- _class: tiny -->
-# 15. REST API (2/2): controller signature + use case
+# 17. REST API (2/2): controller signature + use case
 
 ```csharp
 // GameListController (GameListService, RefundService)
@@ -400,27 +449,28 @@ Error ทุกตัวเป็น **ProblemDetails**: 400 input ผิด · 
 ---
 
 <!-- _class: small -->
-# 16. Architecture: layers, projects, folders
+# 18. Architecture: layers, projects, folders
 
 | Layer | Project / folder | หน้าที่ |
 |---|---|---|
-| Domain (REST API) | `GameStore.DomainLayer/Controllers` | HTTP เท่านั้น: อ่าน request → เรียก service 1 ตัว → คืน DTO |
+| **Presentation** | `GameStore.PresentationLayer` (`wwwroot`: HTML/CSS/JS, :5090) | หน้าจอลูกค้า/ผู้ขาย: เรียก **เฉพาะ REST API** ด้วย `fetch` ไม่อ้าง project อื่น |
+| Domain (REST API) | `GameStore.DomainLayer/Controllers` | HTTP เท่านั้น: อ่าน request → เรียก service 1 ตัว → คืน DTO; เปิด CORS ให้ UI |
 | Domain | `.../Services` | กฎธุรกิจ: `PurchaseService`, `RefundService`, `RefundRule`, `GameListService` ฯลฯ |
 | Domain | `.../Bank` | `IBankService` + `SimulatedBankService` (ธนาคารจำลอง) |
 | Domain | `.../Dtos`, `.../Errors` | request/response records, `ApiException` → ProblemDetails |
 | Data Access | `GameStore.DataAccessLayer/Entities` + `GameStoreDbContext.cs` | 1 class ต่อ 1 ตาราง; mapping, constraint, seed; **DbContext คือ data access layer** (ไม่มี repository) |
 | Tests | `tests/GameStore.Tests` | xUnit |
 
-กฎ: Domain → Data Access เท่านั้น · Controller ไม่แตะ `DbContext` · Controller คืน DTO ไม่คืน entity
+กฎ: Presentation → REST API เท่านั้น · Domain → Data Access เท่านั้น · Controller ไม่แตะ `DbContext` · Controller คืน DTO ไม่คืน entity
 
 **ตาม 1 request: UC-02 ซื้อเกม**
-`.http` `POST /api/customers/2/orders` → `OrdersController.BuyGames` (OrdersController.cs:13) → `PurchaseService.BuyGamesAsync` (PurchaseService.cs:17): validate → `BeginTransaction` (:39) → `bank.DebitAsync` (:47) → `db.SaveChangesAsync` ใส่ `order_items` + `game_list_entries` → `Commit` (:84) → `OrderDto` **201**
+Web UI (หรือ `.http`) `POST /api/customers/2/orders` → `OrdersController.BuyGames` (OrdersController.cs:13) → `PurchaseService.BuyGamesAsync` (PurchaseService.cs:17): validate → `BeginTransaction` (:39) → `bank.DebitAsync` (:47) → `db.SaveChangesAsync` ใส่ `order_items` + `game_list_entries` → `Commit` (:84) → `OrderDto` **201**
 ตารางที่แตะ: `orders`, `bank_accounts`, `bank_transactions`, `order_items`, `game_list_entries`
 
 ---
 
 <!-- _class: small -->
-# 17. Testing
+# 19. Testing
 
 **xUnit: 86 tests** (`tests/GameStore.Tests`) รันบน DB แยก `gamestore_test` (drop + migrate ใหม่ทุกครั้งที่รัน)
 
@@ -442,9 +492,9 @@ npx -y httpyac@6.16.7 send src/GameStore.DomainLayer/GameStore.DomainLayer.http 
 ---
 
 <!-- _class: tiny -->
-# 18. การใช้ AI: ใช้ส่วนไหน ผลเป็นอย่างไร
+# 20. การใช้ AI: ใช้ส่วนไหน ผลเป็นอย่างไร
 
-เครื่องมือ: Claude Code desktop app (lead session + subagents) · ทุกครั้งบันทึกใน `docs/ai-usage-log.md` (10 แถว) · **ทีมเป็นเจ้าของ design: AI เสนอ ทีมอนุมัติ**
+เครื่องมือ: Claude Code (lead + subagents) · บันทึกทุกครั้งใน `docs/ai-usage-log.md` · **ทีมเป็นเจ้าของ design: AI เสนอ ทีมอนุมัติ**
 
 | ช่วง | AI ทำอะไร (agent) | ตรวจอย่างไร |
 |---|---|---|
@@ -452,6 +502,7 @@ npx -y httpyac@6.16.7 send src/GameStore.DomainLayer/GameStore.DomainLayer.http 
 | Phase 1 | background study Steam vs GOG (researcher) | ทุก claim มี reference; ที่ยืนยันไม่ได้ ระบุ unverified |
 | Phase 2 | use case, ERD, data dictionary, state, REST API, D1-D22 (architect) | วาดภาพแล้วตรวจเป็นรูป; **ทีมอนุมัติ ("approve all")** ก่อนเขียนโค้ด |
 | S0-S5 | โค้ด DAL + Domain (data-engineer, backend-engineer), tests + `.http` (qa-engineer) | build 0 warnings, `dotnet test` 86/86, httpyac 73/73, **reviewer** ตรวจทุก slice |
+| UI | Web UI (frontend-engineer) | ดู D23; ตรวจว่าเรียกเฉพาะ API และใช้ `textContent`; Team check รอทีมกรอก |
 | ตลอดโครงการ | code-walkthrough, slides (presenter) | เทียบกับโค้ดจริง |
 
 **ปัญหาที่เจอและแก้**
@@ -466,13 +517,13 @@ npx -y httpyac@6.16.7 send src/GameStore.DomainLayer/GameStore.DomainLayer.http 
 ---
 
 <!-- _class: small -->
-# 19. ข้อจำกัดและเฟสถัดไป (Limitations and next phase)
+# 21. ข้อจำกัดและเฟสถัดไป (Limitations and next phase)
 
 **ข้อจำกัดของเฟสนี้**
 - **ไม่มี login/JWT**: ระบุผู้ใช้ด้วย `customerId` / `sellerId` ใน URL (D1) ใครก็เรียกแทนกันได้
 - **ธนาคารจำลองอยู่ใน DB เดียวกัน** (D2) และไม่มีธนาคารจริง; บัญชี frozen ตั้งจาก seed เท่านั้น
 - **ไม่มีเกมฟรี** (`price` > 0, D16), ไม่มีส่วนลด, ไม่มี Admin อนุมัติเกม (seller publish เองได้)
-- ไม่มี UI (Presentation Layer = none): demo ผ่าน `.http` และ Scalar UI
+- UI เป็น static JS แบบง่าย: ไม่มี login (เลือก demo account ที่เขียนตายตัวใน `config.js`), ไม่มี test อัตโนมัติของ UI (ทดสอบมือ), ตะกร้าอยู่ใน `localStorage`
 - การเล่นเกมเป็นค่าที่กรอกให้ (`:play`) ไม่ใช่การเล่นจริง
 - เงินคืนเข้าบัญชีเดิมเท่านั้น ไม่มี wallet; ไม่มี wishlist / review
 - Recommendation เป็นกฎง่ายๆ (genre ตรงความสนใจ) ไม่ใช่ ML
@@ -481,30 +532,25 @@ npx -y httpyac@6.16.7 send src/GameStore.DomainLayer/GameStore.DomainLayer.http 
 - D21: เติมเงิน (E20) เกิน 1,000,000.00 ต่อครั้ง = 400 (กัน `numeric(12,2)` overflow ที่เคยเป็น 500)
 - D22: แก้เกม OnSale (E15) โดยไม่เหลือ genre = 400; เพิ่ม 400 ของ E11 (reason > 500 ตัว) ใน `rest-api.md` แล้ว
 
-**Next phase:** UC-20 Register/login (JWT), UC-21 Wishlist, UC-22 Review, UC-23 Admin approve, UC-24 Discount, Presentation Layer, ธนาคารจริง/แยก service, ภาพ C4 จาก Structurizr
+**Next phase:** UC-20 Register/login (JWT), UC-21 Wishlist, UC-22 Review, UC-23 Admin approve, UC-24 Discount, ธนาคารจริง/แยก service, re-export ภาพ C4 (มี Web UI) จาก Structurizr
 
 ---
 
 <!-- _class: small -->
-# 20. Demo
+# 22. Demo
 
-รัน API ที่ `http://localhost:5080` (Scalar UI ที่ `/scalar`) แล้วส่ง `GameStore.DomainLayer.http`
+**หลัก: Web UI** · เปิดด้วย `run.cmd -Reset` (DB กลับเป็น seed แล้วเปิด API :5080 + UI :5090) → เปิด `http://localhost:5090`
+**สำรอง:** ไฟล์ `.http` (httpyac) หรือ Scalar UI `http://localhost:5080/scalar`
 
-```
-dotnet ef database update --project src/GameStore.DataAccessLayer --startup-project src/GameStore.DomainLayer
-dotnet run --project src/GameStore.DomainLayer
-npx -y httpyac@6.16.7 send src/GameStore.DomainLayer/GameStore.DomainLayer.http --all
-```
-
-| ลำดับ | สิ่งที่แสดง | ผลที่คาดหวัง |
+| ลำดับ | สิ่งที่แสดงใน UI | ผลที่คาดหวัง |
 |---|---|---|
-| 1 | ค้นหา `lantern`, ดูเกม Draft (id 18) | 200 / **404** |
-| 2 | Malee (เงิน 50.00) ซื้อเกม 5 (890.00) | **422** เงินไม่พอ |
-| 3 | เติมเงิน 1000.00 แล้วซื้อใหม่ | 200 → **201** ยอดเหลือ 160.00 |
-| 4 | Somchai ซื้อเกม 1 ซ้ำ / Preecha (frozen) ซื้อ | **409** / **422** |
-| 5 | Game List + เล่น 30 นาที | `isRefundable: true` |
-| 6 | Refund เกม 5 / ซ้ำ | **200** ยอด 951.00 / **404** |
-| 7 | Somchai refund เกม 1 (เกิน 14 วัน), เกม 3 (เล่น 120 นาที) | **422** Rejected ทั้งคู่ |
-| 8 | Seller เพิ่ม → publish → unlist, ยอดขาย | 201 → 200 → 200, ราคาที่จ่ายไม่เปลี่ยน |
+| 1 | Store: ค้นหา `lantern` | เห็นเฉพาะเกม OnSale |
+| 2 | เลือก **Malee** (เงิน 50.00) ซื้อ Ember Blade Chronicles (890.00) | toast **422** เงินไม่พอ ไม่มี order |
+| 3 | Bank: เติมเงิน 1000.00 แล้วซื้อใหม่ | ซื้อสำเร็จ (201) ยอดลดลง |
+| 4 | **Preecha** (frozen) ซื้อเกมใดก็ได้ (409 ซื้อซ้ำ UI ซ่อนปุ่มไว้ ดูใน `.http`) | **422** บัญชี frozen |
+| 5 | My Game List: Play +30 นาที | ยังคืนเงินได้ (Refundable) |
+| 6 | **Refund** (confirm) แล้วดู Bank / Refunds | เงินคืนเต็ม (890.00); เกมออกจาก Game List กดซ้ำไม่ได้ |
+| 7 | Somchai: Refund Starfall Tactics (เกิน 14 วัน, ปุ่มเตือน Not refundable) | **422** ถูกบันทึก Rejected ใน Refunds |
+| 8 | Seller: Add game → Publish → ดู Sales | Draft → OnSale; ลูกค้าเห็นในร้าน |
 
 **ขอบคุณครับ/ค่ะ** · Q&A

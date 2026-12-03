@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** Phase 4 done. Only team tasks left (see bottom). Feature freeze 3 Dec 22:00.
+**Current phase:** Phase 4 done + S6 Web UI and one-click run scripts (3 Dec 2026). Only team tasks left (see bottom). Feature freeze 3 Dec 22:00.
 
 Time check: S2 finished 3 Dec 2026 ~01:35. Feature freeze Thu 3 Dec 2026 22:00. Presentation Fri 4 Dec 13:00.
 
@@ -35,7 +35,17 @@ Time check: S2 finished 3 Dec 2026 ~01:35. Feature freeze Thu 3 Dec 2026 22:00. 
 All slices S0–S5 committed (R1, R2, O1, O2, O3 done). Phase 4 done: slides.pdf (21 pages), code-walkthrough, qa-prep (46 Q),
 demo-script, README, AI log summary. 82 tests, 71-request `.http` run, fresh clone verified.
 
+## Status 3 Dec 2026 (afternoon): S6 Web UI + run scripts
+- Static Web UI `src/GameStore.PresentationLayer` (:5090, HTML/CSS/JS, calls only the REST API; CORS from `Cors:AllowedOrigins`).
+  Screen flow: `src/GameStore.PresentationLayer/SCREEN-FLOW.md`; screen → endpoint table: `docs/design/rest-api.md` §2.1.
+- One click: `run.cmd` (checks .NET 10 + PostgreSQL, asks the password once, builds, migrates, starts API + UI), `run.cmd -Reset`, `stop.cmd`.
+- Checked in the browser: buy, insufficient funds 422, deposit, play, refund, seller add/publish/sales, recommendations.
+- Decision **D23 (Web UI) approved by the team, 3 Dec 2026**.
+- Slides: ERD uses the team's `img/dbdiagram.png`; `img/Containers.png` was exported before the UI existed → re-export it
+  from the updated `docs/design/c4-container.dsl`, swap it in, re-export the PDF.
+
 ## Left for the team (humans)
+0. Re-export the C4 (see above). Before the demo: `run.cmd -Reset` (the dev DB has test data).
 (T1–T5 and the doc changes were approved 3 Dec 2026 and applied: D21, D22; 86 tests, 73-request `.http` run.)
 1. Export the C4 from playground.structurizr.com (`docs/design/c4-container.dsl`) and the ERD from dbdiagram.io
    (`docs/design/erd.dbml`) into `docs/presentation/img/`, swap them into slides.md, re-export the PDF.

@@ -1,16 +1,21 @@
-%% Fallback for c4-container.dsl (Mermaid flowchart). Real diagram: Structurizr export.
+%% Fallback for docs/design/c4-container.dsl (Mermaid flowchart). Real diagram: Structurizr export (img/Containers.png, must be re-exported from the DSL that has the Web UI container).
+%%{init: {"themeVariables": {"fontSize": "22px"}, "flowchart": {"nodeSpacing": 30, "rankSpacing": 60}}}%%
 flowchart LR
     customer(["Customer<br/>Person"])
     seller(["Seller<br/>Person"])
     subgraph gs["GameStore (Software System)"]
         direction LR
+        ui["Web UI (Presentation Layer)<br/>HTML + CSS + JavaScript<br/>static files, :5090"]
         client["Demo Client<br/>.http file / Scalar UI"]
-        api["REST API (Domain Layer)<br/>ASP.NET Core Web API, .NET 10"]
+        api["REST API (Domain Layer)<br/>ASP.NET Core Web API, .NET 10, :5080<br/>CORS: Cors:AllowedOrigins"]
         db[("Database<br/>PostgreSQL 18, local")]
     end
     bank["Simulated Bank<br/>External system: IBankService"]
-    customer -->|Uses| client
-    seller -->|Uses| client
+    customer -->|Uses| ui
+    seller -->|Uses| ui
+    customer -.->|"Uses (demo, tests)"| client
+    seller -.->|"Uses (demo, tests)"| client
+    ui -->|"Calls [JSON/HTTP, fetch]"| api
     client -->|"Calls [JSON/HTTP]"| api
     api -->|"Reads from and writes to [EF Core 10 + Npgsql]"| db
     api -->|"Debits and credits accounts [IBankService]"| bank
@@ -18,5 +23,5 @@ flowchart LR
     classDef cont fill:#438DD5,color:#fff,stroke:#2E6295
     classDef ext fill:#999999,color:#fff,stroke:#666
     class customer,seller person
-    class client,api,db cont
+    class ui,client,api,db cont
     class bank ext

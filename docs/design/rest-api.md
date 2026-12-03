@@ -1,10 +1,11 @@
 <!-- Design (Phase 2): REST API of GameStore (Domain Layer). Proposed by AI, approved by team 3 Dec 2026; changes need the team's OK through the lead. -->
 # REST API: GameStore
 
-> **สถานะ: ทีมอนุมัติแล้ว (3 Dec 2026)** ทั้งหมด **20 endpoints** การแก้ไขหลังจากนี้ต้องให้ทีมตกลงผ่าน lead ก่อน. รวม D21 (E20 วงเงินฝากสูงสุด) และ D22 (E15 เกม OnSale ต้องมี genre) ซึ่งทีมอนุมัติแล้ว (3 Dec 2026) ดูรายละเอียดใน `decisions.md`. ไม่มี UI ในเฟสนี้ จึงไม่มีคอลัมน์ screen แต่ทุก endpoint ติด use case ID และจะถูกเรียกจากไฟล์ `.http` (และ Scalar UI ที่ `/scalar`)
+> **สถานะ: ทีมอนุมัติแล้ว (3 Dec 2026)** ทั้งหมด **20 endpoints** การแก้ไขหลังจากนี้ต้องให้ทีมตกลงผ่าน lead ก่อน. รวม D21 (E20 วงเงินฝากสูงสุด) และ D22 (E15 เกม OnSale ต้องมี genre) ซึ่งทีมอนุมัติแล้ว (3 Dec 2026) ดูรายละเอียดใน `decisions.md`. **UI (D23, ทีมอนุมัติแล้ว 3 Dec 2026):** มี Web UI (Presentation Layer, static web ที่ `http://localhost:5090`) จึงเพิ่มคอลัมน์ **Screen** และตาราง screen → endpoints (ข้อ 2.1) โดย **ไม่เปลี่ยน endpoint ใด**. ไฟล์ `.http` และ Scalar UI (`/scalar`) ยังเรียกทุก endpoint ได้เหมือนเดิม
 
 ## 1. ข้อตกลงร่วม
-- Base URL: `http://localhost:<port>/api` ทุก request/response เป็น JSON (camelCase)
+- Base URL: `http://localhost:5080/api` ทุก request/response เป็น JSON (camelCase)
+- CORS (D23): API อนุญาตเฉพาะ origin ใน config `Cors:AllowedOrigins` ใน `appsettings.json` ซึ่งเป็น**แหล่งเดียว** (ไม่มีค่า fallback ในโค้ด; ไม่ตั้งค่า = ไม่อนุญาต cross-origin เลย). dev: `["http://localhost:5090", "http://127.0.0.1:5090"]` (Web UI เปิดได้ทั้งสองแบบ). ไม่มี credentials และไม่ expose response header ใดเพิ่ม (UI อ่านแค่ JSON body)
 - Route: resource URL + `:verb` สำหรับ action ที่ไม่ใช่ CRUD เช่น `game-list/{gameId}:refund`
 - ไม่มี login (D1): id ของ customer / seller อยู่ใน URL
 - เงินเป็น THB, ตัวเลขทศนิยม 2 ตำแหน่ง (เช่น `459.00`). เวลาเป็น ISO 8601 UTC (เช่น `2026-12-03T06:15:00Z`)
@@ -23,28 +24,48 @@
 
 ## 2. Endpoint table
 
-| # | Method | URL | ความหมาย | Request body | Response (สำเร็จ) | Status codes | UC |
-|---|---|---|---|---|---|---|---|
-| E01 | GET | `/api/genres` | รายการแนวเกมทั้งหมด เรียงตาม id | — | `GenreDto[]` | 200 | UC-01, UC-06, UC-11 |
-| E02 | GET | `/api/games?search=&genreId=&minPrice=&maxPrice=&page=` | ค้นหาเกม **OnSale เท่านั้น** ทุก parameter ไม่บังคับ, search = substring match แบบไม่สนตัวพิมพ์ (ILIKE) บนชื่อ, หน้าละ 20 เรียงตามชื่อ, page เริ่ม 1 | — | `GameSummaryDto[]` | 200, 400 | UC-01 |
-| E03 | GET | `/api/games/{gameId}` | รายละเอียดเกมที่ OnSale | — | `GameDetailDto` | 200, 404 | UC-01 |
-| E04 | GET | `/api/customers/{customerId}` | ข้อมูลลูกค้า + เลขบัญชี + ความสนใจ | — | `CustomerDto` | 200, 404 | UC-06 |
-| E05 | PUT | `/api/customers/{customerId}/interests` | ตั้งความสนใจใหม่ทั้งชุด | `{ "genreIds": [1, 3] }` (`[]` = ล้างทั้งหมด) | `GenreDto[]` | 200, 400, 404 | UC-06 |
-| E06 | GET | `/api/customers/{customerId}/recommended-games` | เกมแนะนำ (OnSale, genre ตรงความสนใจ, ยังไม่มี) สูงสุด 10 (D9) | — | `GameSummaryDto[]` | 200, 404 | UC-06 |
-| E07 | POST | `/api/customers/{customerId}/orders` | **ซื้อเกม**: ตัดเงิน + สร้าง order + เพิ่มเข้า Game List แบบ all-or-nothing | `{ "gameIds": [5, 8] }` | `OrderDto` | 201, 400, 404, 409, 422 | UC-02 |
-| E08 | GET | `/api/customers/{customerId}/orders` | ประวัติการซื้อ ใหม่ก่อน | — | `OrderDto[]` | 200, 404 | UC-07 |
-| E09 | GET | `/api/customers/{customerId}/game-list` | **Game List** ของลูกค้า | — | `GameListEntryDto[]` | 200, 404 | UC-03 |
-| E10 | POST | `/api/customers/{customerId}/game-list/{gameId}:play` | เล่นเกม (จำลอง) เพิ่มเวลาเล่น | `{ "minutes": 30 }` (1–1440) | `GameListEntryDto` | 200, 400, 404 | UC-04 |
-| E11 | POST | `/api/customers/{customerId}/game-list/{gameId}:refund` | **ขอคืนเงิน** ตามกฎ ≤ 14 วัน และ < 120 นาที | `{ "reason": "..." }` (ไม่บังคับ, body ว่างได้) | `RefundResultDto` | 200, 400, 404, 422 | UC-05 |
-| E12 | GET | `/api/customers/{customerId}/refund-requests` | ประวัติคำขอคืนเงิน (ทั้งอนุมัติและปฏิเสธ) ใหม่ก่อน | — | `RefundRequestDto[]` | 200, 404 | UC-05 |
-| E13 | GET | `/api/sellers/{sellerId}/games` | เกมทั้งหมดของ seller ทุกสถานะ | — | `SellerGameDto[]` | 200, 404 | UC-11, UC-12 |
-| E14 | POST | `/api/sellers/{sellerId}/games` | เพิ่มเกมใหม่ (Draft) | `SaveGameRequest` | `SellerGameDto` | 201, 400, 404 | UC-11 |
-| E15 | PUT | `/api/sellers/{sellerId}/games/{gameId}` | แก้ข้อมูลเกม (status ไม่เปลี่ยน) | `SaveGameRequest` | `SellerGameDto` | 200, 400, 404 | UC-12 |
-| E16 | POST | `/api/sellers/{sellerId}/games/{gameId}:publish` | Draft/Unlisted → OnSale | — | `SellerGameDto` | 200, 404, 422 | UC-12 |
-| E17 | POST | `/api/sellers/{sellerId}/games/{gameId}:unlist` | OnSale → Unlisted | — | `SellerGameDto` | 200, 404, 422 | UC-12 |
-| E18 | GET | `/api/sellers/{sellerId}/sales` | ยอดขายต่อเกม | — | `GameSalesDto[]` | 200, 404 | UC-13 |
-| E19 | GET | `/api/bank/accounts/{accountNo}` | (demo) ยอดเงิน + 10 รายการล่าสุด | — | `BankAccountDto` | 200, 404 | UC-02 (demo support) |
-| E20 | POST | `/api/bank/accounts/{accountNo}:deposit` | (demo) เติมเงินเข้าบัญชีจำลอง | `{ "amount": 1000.00 }` (> 0, ≤ 1000000.00, ทศนิยม ≤ 2) | `BankAccountDto` | 200, 400, 404, 422 | UC-02 (demo support) |
+| # | Method | URL | ความหมาย | Request body | Response (สำเร็จ) | Status codes | UC | Screen (Web UI) |
+|---|---|---|---|---|---|---|---|---|
+| E01 | GET | `/api/genres` | รายการแนวเกมทั้งหมด เรียงตาม id | — | `GenreDto[]` | 200 | UC-01, UC-06, UC-11 | Store (filter), For you, Seller: Add / Edit game |
+| E02 | GET | `/api/games?search=&genreId=&minPrice=&maxPrice=&page=` | ค้นหาเกม **OnSale เท่านั้น** ทุก parameter ไม่บังคับ, search = substring match แบบไม่สนตัวพิมพ์ (ILIKE) บนชื่อ, หน้าละ 20 เรียงตามชื่อ, page เริ่ม 1 | — | `GameSummaryDto[]` | 200, 400 | UC-01 | Store |
+| E03 | GET | `/api/games/{gameId}` | รายละเอียดเกมที่ OnSale | — | `GameDetailDto` | 200, 404 | UC-01 | Game detail |
+| E04 | GET | `/api/customers/{customerId}` | ข้อมูลลูกค้า + เลขบัญชี + ความสนใจ | — | `CustomerDto` | 200, 404 | UC-06 | Header (หา `bankAccountNo` ไว้แสดงยอดเงิน); For you; Bank (หา `bankAccountNo`) |
+| E05 | PUT | `/api/customers/{customerId}/interests` | ตั้งความสนใจใหม่ทั้งชุด | `{ "genreIds": [1, 3] }` (`[]` = ล้างทั้งหมด) | `GenreDto[]` | 200, 400, 404 | UC-06 | For you (ปุ่ม Save interests) |
+| E06 | GET | `/api/customers/{customerId}/recommended-games` | เกมแนะนำ (OnSale, genre ตรงความสนใจ, ยังไม่มี) สูงสุด 10 (D9) | — | `GameSummaryDto[]` | 200, 404 | UC-06 | For you |
+| E07 | POST | `/api/customers/{customerId}/orders` | **ซื้อเกม**: ตัดเงิน + สร้าง order + เพิ่มเข้า Game List แบบ all-or-nothing | `{ "gameIds": [5, 8] }` | `OrderDto` | 201, 400, 404, 409, 422 | UC-02 | Game detail (ปุ่ม Buy now, 1 เกม); Cart (ปุ่ม Buy all, หลายเกม); For you (ปุ่ม Buy บนเกมแนะนำ, 1 เกม) |
+| E08 | GET | `/api/customers/{customerId}/orders` | ประวัติการซื้อ ใหม่ก่อน | — | `OrderDto[]` | 200, 404 | UC-07 | Orders; My Game List (หาราคาที่จ่ายไว้แสดงใน confirm dialog ของ Refund) |
+| E09 | GET | `/api/customers/{customerId}/game-list` | **Game List** ของลูกค้า | — | `GameListEntryDto[]` | 200, 404 | UC-03 | My Game List; Game detail (แสดง badge "In your Game List" แทนปุ่มซื้อ) |
+| E10 | POST | `/api/customers/{customerId}/game-list/{gameId}:play` | เล่นเกม (จำลอง) เพิ่มเวลาเล่น | `{ "minutes": 30 }` (1–1440) | `GameListEntryDto` | 200, 400, 404 | UC-04 | My Game List (ปุ่ม Play) |
+| E11 | POST | `/api/customers/{customerId}/game-list/{gameId}:refund` | **ขอคืนเงิน** ตามกฎ ≤ 14 วัน และ < 120 นาที | `{ "reason": "..." }` (ไม่บังคับ, body ว่างได้) | `RefundResultDto` | 200, 400, 404, 422 | UC-05 | My Game List (ปุ่ม Refund) |
+| E12 | GET | `/api/customers/{customerId}/refund-requests` | ประวัติคำขอคืนเงิน (ทั้งอนุมัติและปฏิเสธ) ใหม่ก่อน | — | `RefundRequestDto[]` | 200, 404 | UC-05 | Refunds |
+| E13 | GET | `/api/sellers/{sellerId}/games` | เกมทั้งหมดของ seller ทุกสถานะ | — | `SellerGameDto[]` | 200, 404 | UC-11, UC-12 | Seller: My games; Seller: Add / Edit game (โหมด Edit: โหลดเกมที่จะแก้ เพราะไม่มี endpoint อ่านเกมเดี่ยวของ seller) |
+| E14 | POST | `/api/sellers/{sellerId}/games` | เพิ่มเกมใหม่ (Draft) | `SaveGameRequest` | `SellerGameDto` | 201, 400, 404 | UC-11 | Seller: Add / Edit game (โหมด Add, ปุ่ม Save) |
+| E15 | PUT | `/api/sellers/{sellerId}/games/{gameId}` | แก้ข้อมูลเกม (status ไม่เปลี่ยน) | `SaveGameRequest` | `SellerGameDto` | 200, 400, 404 | UC-12 | Seller: Add / Edit game (โหมด Edit, ปุ่ม Save) |
+| E16 | POST | `/api/sellers/{sellerId}/games/{gameId}:publish` | Draft/Unlisted → OnSale | — | `SellerGameDto` | 200, 404, 422 | UC-12 | Seller: My games (ปุ่ม Publish) |
+| E17 | POST | `/api/sellers/{sellerId}/games/{gameId}:unlist` | OnSale → Unlisted | — | `SellerGameDto` | 200, 404, 422 | UC-12 | Seller: My games (ปุ่ม Unlist) |
+| E18 | GET | `/api/sellers/{sellerId}/sales` | ยอดขายต่อเกม | — | `GameSalesDto[]` | 200, 404 | UC-13 | Seller: Sales |
+| E19 | GET | `/api/bank/accounts/{accountNo}` | (demo) ยอดเงิน + 10 รายการล่าสุด | — | `BankAccountDto` | 200, 404 | UC-02 (demo support) | Header (balance chip); Bank |
+| E20 | POST | `/api/bank/accounts/{accountNo}:deposit` | (demo) เติมเงินเข้าบัญชีจำลอง | `{ "amount": 1000.00 }` (> 0, ≤ 1000000.00, ทศนิยม ≤ 2) | `BankAccountDto` | 200, 400, 404, 422 | UC-02 (demo support) | Bank (ปุ่ม Deposit) |
+
+### 2.1 Screen → endpoints (Web UI, D23)
+ทุกหน้าจอใช้ id จากตัวเลือก "demo account" (customer 1–3 / seller 1–2 จาก seed, เขียนตายตัวใน JavaScript เพราะไม่มี endpoint list และไม่มี login, D1). error แสดงจาก field `detail` ของ ProblemDetails. ชื่อหน้าจอและปุ่มใช้ตามที่ UI แสดงจริง (เมนูใน `app.js`, ปุ่มในไฟล์ `.js` ของแต่ละหน้า และ `src/GameStore.PresentationLayer/SCREEN-FLOW.md`). คำว่า "Seller:" นำหน้าเป็นแค่ป้ายบอกว่าเป็นหน้าของ seller (เมนูของ seller เขียนว่า "My games", "Add game", "Sales")
+
+| Screen | ใครใช้ | Endpoints | UC |
+|---|---|---|---|
+| Header (แถบบนทุกหน้าของ customer: ตัวเลือก demo account + balance chip) โหลดตอนเปิดเว็บ, ตอนเปลี่ยน account และหลังซื้อสำเร็จ | Customer | E04 (หา `bankAccountNo`), E19 (ยอดเงิน) | UC-02 (demo support) |
+| Store (ค้นหา, filter genre/ราคา, แบ่งหน้า) | Customer | E01, E02 | UC-01 |
+| Game detail (ปุ่ม Buy now, Add to cart; ถ้ามีเกมแล้วแสดง badge "In your Game List" แทนปุ่ม) | Customer | E03, E09 (เช็คว่ามีเกมแล้ว), E07 (Buy now) | UC-01, UC-02, UC-03 |
+| Cart (ตะกร้าเก็บใน browser `localStorage`, ปุ่ม Buy all ซื้อทุกเกมใน order เดียว) | Customer | E07 | UC-02 |
+| My Game List (ปุ่ม Play + ช่องนาที, ปุ่ม Refund + ช่อง reason + confirm dialog แสดงราคาที่จ่าย) | Customer | E09, E08 (ราคาที่จ่าย เพราะ `GameListEntryDto` ไม่มีราคา), E10, E11 | UC-03, UC-04, UC-05 |
+| Orders | Customer | E08 | UC-07 |
+| Refunds (ประวัติคำขอคืนเงิน ทั้งอนุมัติและปฏิเสธ) | Customer | E12 | UC-05 |
+| Bank (ยอดเงิน, รายการล่าสุด, ปุ่ม Deposit) | Customer | E04, E19, E20 | UC-02 (demo support) |
+| For you (หัวข้อในหน้า "Interests and recommendations": ปุ่ม Save interests, ปุ่ม Buy บนเกมแนะนำ) | Customer | E04, E01, E05, E06, E07 (Buy) | UC-06, UC-02 |
+| Seller: My games (ปุ่ม Publish, Unlist, Edit, Add game) | Seller | E13, E16, E17 | UC-11, UC-12 |
+| Seller: Add / Edit game (ปุ่ม Save) | Seller | E01, E14 (Add), E15 (Edit), E13 (โหมด Edit: โหลดเกมที่จะแก้) | UC-11, UC-12 |
+| Seller: Sales | Seller | E18 | UC-13 |
+
+ทุก endpoint (E01–E20) มีอย่างน้อย 1 หน้าจอเรียก. ตะกร้า (Cart) ไม่มีตารางหรือ endpoint ของตัวเอง: เป็นแค่รายการ gameId ในหน้าเว็บ แล้วส่งครั้งเดียวผ่าน E07 (ไม่เปลี่ยน design)
 
 **Header `Location` ของ 201:** ไม่มี endpoint อ่าน order เดี่ยว หรือเกมของ seller เดี่ยว จึงชี้ไปที่ collection ที่มี resource ใหม่อยู่
 - E07 → `Location: /api/customers/{customerId}/orders` (ประวัติการซื้อ E08)

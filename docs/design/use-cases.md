@@ -12,7 +12,7 @@
 | Simulated Bank | Secondary (ระบบ) | ธนาคารจำลอง ตัดเงิน (Debit) ตอนซื้อ และคืนเงิน (Credit) ตอน refund ในเฟสนี้อยู่ใน DB เดียวกัน (ดู D2) |
 | Admin | Primary (คน), **Next phase** | ผู้ดูแลระบบที่อนุมัติเกมใหม่ ยังไม่ทำในเฟสนี้ |
 
-ไม่มี login ในเฟสนี้ (D1) จึงระบุตัวผู้ใช้ด้วย id ใน URL เช่น `/api/customers/1/...`
+ไม่มี login ในเฟสนี้ (D1) จึงระบุตัวผู้ใช้ด้วย id ใน URL เช่น `/api/customers/1/...`. ใน Web UI (D23) ผู้ใช้เลือก "demo account" (customer 1–3 / seller 1–2 จาก seed) แล้ว UI เอา id นั้นใส่ใน URL. แต่ละ use case ด้านล่างมีแถว "Screen" บอกหน้าจอที่ใช้ (รายละเอียดใน `rest-api.md` ข้อ 2.1)
 
 ## 2. Use-case table
 
@@ -51,6 +51,7 @@
 | Requirement | R1, O2 |
 | Preconditions | มีเกมสถานะ OnSale อย่างน้อย 1 เกม (มีใน seed data) |
 | Trigger | Customer ต้องการหาเกมที่จะซื้อ |
+| Screen (Web UI, D23) | Store (ค้นหา/filter/แบ่งหน้า) → Game detail (ถ้ามีเกมแล้วแสดง badge "In your Game List" โดยเรียก E09 เพิ่ม) |
 
 **Main success scenario**
 1. Customer ขอรายการ genre ทั้งหมด (`GET /api/genres`)
@@ -79,6 +80,7 @@
 | Requirement | R1 |
 | Preconditions | Customer มีอยู่และผูกกับบัญชีธนาคารจำลอง; เกมที่จะซื้อเป็น OnSale |
 | Trigger | Customer สั่งซื้อเกม 1 เกมหรือมากกว่าในครั้งเดียว (checkout) |
+| Screen (Web UI, D23) | Game detail (ปุ่ม Buy now, 1 เกม), Cart (ปุ่ม Buy all, หลายเกม) หรือ For you (ปุ่ม Buy บนเกมแนะนำ); ยอดเงินแสดงที่ Header (E04 + E19) และดู/เติมเงินที่ Bank (ปุ่ม Deposit) |
 
 **Main success scenario**
 1. Customer ส่งคำสั่งซื้อ `POST /api/customers/{customerId}/orders` body `{ "gameIds": [5, 8] }`
@@ -116,6 +118,7 @@
 | Requirement | R2 |
 | Preconditions | Customer มีอยู่ |
 | Trigger | Customer ต้องการดูเกมที่ตัวเองเป็นเจ้าของ |
+| Screen (Web UI, D23) | My Game List |
 
 **Main success scenario**
 1. Customer ขอ `GET /api/customers/{customerId}/game-list`
@@ -141,6 +144,7 @@
 | Requirement | R2 (และใช้ประกอบกฎ refund O3) |
 | Preconditions | เกมอยู่ใน Game List ของ customer |
 | Trigger | Customer "เล่น" เกม (ไม่มีตัวเกมจริง จึงส่งจำนวนนาทีที่เล่นมาแทน) |
+| Screen (Web UI, D23) | My Game List (ปุ่ม Play + ช่องจำนวนนาที) |
 
 **Main success scenario**
 1. Customer ส่ง `POST /api/customers/{customerId}/game-list/{gameId}:play` body `{ "minutes": 30 }`
@@ -166,6 +170,7 @@
 | Requirement | O3 |
 | Preconditions | เกมอยู่ใน Game List ของ customer |
 | Trigger | Customer ขอคืนเงินเกม |
+| Screen (Web UI, D23) | My Game List (ช่อง reason + ปุ่ม Refund → confirm dialog แสดงราคาที่จ่าย ซึ่ง UI หาจาก E08 เพราะ Game List ไม่มีราคา) → ผลดูได้ที่ Refunds |
 
 **กฎ refund (แบบ Steam):** อนุมัติเมื่อ **ซื้อมาไม่เกิน 14 วัน** (`now - added_at <= 14 วัน`) **และ** **เล่นน้อยกว่า 120 นาที** (`playtime_minutes < 120`). เป็น pure method เดียว `RefundRule.Check(purchasedAt, now, playtimeMinutes)`, เวลา "now" มาจาก `TimeProvider`
 
@@ -203,6 +208,7 @@
 | Requirement | O2 |
 | Preconditions | Customer มีอยู่ |
 | Trigger | Customer อยากได้เกมแนะนำตามแนวที่สนใจ |
+| Screen (Web UI, D23) | For you (หัวข้อในหน้า "Interests and recommendations": ปุ่ม Save interests; เกมแนะนำแต่ละเกมมีปุ่ม Buy ซึ่งเป็น UC-02) |
 
 **Main success scenario**
 1. Customer ดู genre ที่มี (`GET /api/genres`) และดูความสนใจปัจจุบัน (`GET /api/customers/{customerId}`, field `interestGenreIds`)
@@ -231,6 +237,7 @@
 | Requirement | O1 |
 | Preconditions | Seller มีอยู่ |
 | Trigger | Seller ต้องการนำเกมใหม่มาขาย |
+| Screen (Web UI, D23) | Seller: Add / Edit game (โหมด Add, เมนู "Add game", ปุ่ม Save) → กลับไป Seller: My games |
 
 **Main success scenario**
 1. Seller ส่ง `POST /api/sellers/{sellerId}/games` body `{ "title", "description", "price", "releaseDate", "genreIds" }`
@@ -256,6 +263,7 @@
 | Requirement | O1 |
 | Preconditions | เกมเป็นของ seller คนนี้ |
 | Trigger | Seller ต้องการแก้ข้อมูล เปิดขาย หรือถอนเกมออกจากร้าน |
+| Screen (Web UI, D23) | Seller: My games (ปุ่ม Edit → Seller: Add / Edit game โหมด Edit ซึ่งโหลดเกมจาก E13 แล้วกด Save; ปุ่ม Publish / Unlist) |
 
 **Main success scenario (แก้ไข)**
 1. Seller ส่ง `PUT /api/sellers/{sellerId}/games/{gameId}` body เหมือนตอนเพิ่ม (title, description, price, releaseDate, genreIds)
@@ -283,10 +291,10 @@
 
 ## 4. Could use cases (สรุปสั้น)
 
-| ID | Use case | สรุป | Endpoint |
-|---|---|---|---|
-| UC-07 | View order history | Customer ดูคำสั่งซื้อทั้งหมด (ใหม่ก่อน) พร้อมรายการเกม ราคาที่จ่าย และ refundedAt ของแต่ละรายการ. Customer ไม่มี → 404 | `GET /api/customers/{customerId}/orders` |
-| UC-13 | View sales | Seller ดูยอดขายต่อเกม: unitsSold (รายการขายทั้งหมด), unitsRefunded, revenue (ผลรวม unit_price ที่ยังไม่ถูก refund, THB). Seller ไม่มี → 404 | `GET /api/sellers/{sellerId}/sales` |
+| ID | Use case | สรุป | Endpoint | Screen (Web UI) |
+|---|---|---|---|---|
+| UC-07 | View order history | Customer ดูคำสั่งซื้อทั้งหมด (ใหม่ก่อน) พร้อมรายการเกม ราคาที่จ่าย และ refundedAt ของแต่ละรายการ. Customer ไม่มี → 404 | `GET /api/customers/{customerId}/orders` | Orders |
+| UC-13 | View sales | Seller ดูยอดขายต่อเกม: unitsSold (รายการขายทั้งหมด), unitsRefunded, revenue (ผลรวม unit_price ที่ยังไม่ถูก refund, THB). Seller ไม่มี → 404 | `GET /api/sellers/{sellerId}/sales` | Seller: Sales |
 
 ## 5. Traceability (requirement → use case)
 

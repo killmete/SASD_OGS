@@ -3,7 +3,8 @@
 GameStore is a student course project: an online game store (references: Steam, GOG). Customers browse and buy games
 (payment simulates a debit from a bank account), own a Game List, can refund (Steam-style: ≤ 14 days and < 120 min
 played), and get recommendations by interest. Sellers add and publish games. Stack: ASP.NET Core Web API (.NET 10) as the
-Domain Layer, EF Core 10 + Npgsql as the Data Access Layer, PostgreSQL 18 (local install). No UI: we demo with the `.http` file.
+Domain Layer, EF Core 10 + Npgsql as the Data Access Layer, PostgreSQL 18 (local install). Presentation Layer: a static web UI
+(`src/GameStore.PresentationLayer`, :5090) that calls only the REST API; the `.http` file is the second demo client.
 The full brief is in `PROMPT.md`; current state is in `docs/progress.md`.
 
 ## AI rules (course, fixed)
@@ -23,6 +24,7 @@ The full brief is in `PROMPT.md`; current state is in `docs/progress.md`.
 ## Layer map and rules
 | Folder | Layer | Responsibility |
 |---|---|---|
+| `src/GameStore.PresentationLayer` | Presentation | Static web UI (HTML/CSS/JS in `wwwroot`), calls only the REST API |
 | `src/GameStore.DomainLayer/Controllers` | Domain (REST API) | HTTP only: read request → call one service → return DTO |
 | `src/GameStore.DomainLayer/Services` | Domain | Business rules (purchase, game list, refund, search, seller) |
 | `src/GameStore.DomainLayer/Bank` | Domain | Simulated bank: `IBankService` + `SimulatedBankService` |
@@ -35,7 +37,7 @@ The full brief is in `PROMPT.md`; current state is in `docs/progress.md`.
 - DomainLayer → DataAccessLayer, never the reverse.
 - Controllers never use `DbContext`; services do.
 - Controllers return DTOs, never entities.
-- A Presentation Layer (none in this phase) would talk only through the REST API.
+- The Presentation Layer talks only to the REST API (CORS origins in `Cors:AllowedOrigins`); it references no other project.
 
 ## Ownership (who writes what)
 | Agent | Writes only to |
@@ -45,10 +47,10 @@ The full brief is in `PROMPT.md`; current state is in `docs/progress.md`.
 | data-engineer | `src/GameStore.DataAccessLayer/**`, `docker-compose.yml`, `.env.example` |
 | backend-engineer | `src/GameStore.DomainLayer/**` except the `.http` file |
 | qa-engineer | `tests/**`, `src/GameStore.DomainLayer/GameStore.DomainLayer.http` |
-| frontend-engineer | `src/GameStore.PresentationLayer/**` (not used: presentation layer = none) |
+| frontend-engineer | `src/GameStore.PresentationLayer/**` |
 | reviewer | nothing (read-only) |
 | presenter | `docs/presentation/**`, `docs/code-walkthrough.md`, `docs/qa-prep.md`, `docs/demo-script.md` |
-| lead (main session) | `CLAUDE.md`, `README.md`, `GameStore.sln`, `.claude/**`, `docs/progress.md`, `docs/ai-usage-log.md`, Status in decisions.md |
+| lead (main session) | `CLAUDE.md`, `README.md`, `run.ps1`/`run.cmd`/`stop.ps1`/`stop.cmd`, `GameStore.sln`, `.claude/**`, `docs/progress.md`, `docs/ai-usage-log.md`, Status in decisions.md |
 
 Only the lead runs `git commit` / `git push`. If you need a change outside your files, say so in your final reply.
 
@@ -60,7 +62,8 @@ Only the lead runs `git commit` / `git push`. If you need a change outside your 
 - Add migration: `dotnet ef migrations add <Name> --project src/GameStore.DataAccessLayer --startup-project src/GameStore.DomainLayer`
 - Apply migrations: `dotnet ef database update --project src/GameStore.DataAccessLayer --startup-project src/GameStore.DomainLayer`
 - Pending model changes: `dotnet ef migrations has-pending-model-changes --project src/GameStore.DataAccessLayer --startup-project src/GameStore.DomainLayer`
-- Run API: `dotnet run --project src/GameStore.DomainLayer` (Scalar UI at `/scalar` in Development)
+- One click: `run.cmd` (`-Reset` wipes the DB to the seed), `stop.cmd`.
+- Run API: `dotnet run --project src/GameStore.DomainLayer` (Scalar UI at `/scalar` in Development); UI: `dotnet run --project src/GameStore.PresentationLayer` (:5090)
 - Tests: `dotnet test`
 - Demo script: `npx httpyac send src/GameStore.DomainLayer/GameStore.DomainLayer.http --all`
 

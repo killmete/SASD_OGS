@@ -3,14 +3,15 @@
 ร้านขายเกมออนไลน์ (อ้างอิง Steam, GOG) สำหรับโปรเจกต์วิชา SASD: ลูกค้าเลือกซื้อเกม (จำลองการตัดเงินจากบัญชีธนาคาร),
 มี Game List ของเกมที่เป็นเจ้าของ, ขอคืนเงินได้ และค้นหาเกมตามความสนใจ ส่วนผู้ขายเพิ่มเกมเพื่อวางขายได้
 
-> Status: **R1, R2, O1, O2, O3 all built** (slices S0–S5), 82 xUnit tests and a 71-request `.http` demo pass.
+> Status: **R1, R2, O1, O2, O3 all built** (slices S0–S5) plus a Web UI (S6); 86 xUnit tests and a 73-request `.http` demo pass.
 > Presentation material in `docs/presentation/`. Current state: `docs/progress.md`.
 
 ## สรุปสั้น ๆ (Thai summary)
 - **Domain Layer** = ASP.NET Core Web API (`src/GameStore.DomainLayer`): Controllers รับ HTTP → Services ถือกฎธุรกิจ → คืน DTO
 - **Data Access Layer** = EF Core 10 + Npgsql (`src/GameStore.DataAccessLayer`): `GameStoreDbContext` คือ data access (ไม่มี repository)
 - **Database** = PostgreSQL 18 (12 ตาราง), **ธนาคารจำลอง** อยู่ใน DB เดียวกัน (`bank_accounts`, `bank_transactions`)
-- ไม่มี UI ในเฟสนี้: เดโมผ่านไฟล์ `.http` (หรือ Scalar UI) และยังไม่มี login (ส่ง id ใน URL, D1)
+- **Presentation Layer** = Web UI แบบ static (HTML + CSS + JavaScript, `src/GameStore.PresentationLayer`) เรียกเฉพาะ REST API; เดโมได้ทั้งผ่าน UI และไฟล์ `.http` / Scalar UI
+- ยังไม่มี login: เลือก "Demo account" ใน UI แล้ว id จะอยู่ใน URL ของ API (D1)
 - การซื้อและการคืนเงินทำใน transaction เดียว (all-or-nothing), กฎคืนเงินแบบ Steam: ซื้อไม่เกิน 14 วัน **และ** เล่นไม่ถึง 120 นาที
 
 ## Group members
@@ -42,7 +43,31 @@ not the newer 11.x ones.
 | Diagrams | @mermaid-js/mermaid-cli | 12.2.0 |
 
 ## How to run
-Needs: .NET SDK 10, Node.js (for the `.http` runner), PostgreSQL 18 installed locally on `localhost:5432`.
+### Quick start (Windows) - one click
+1. Install the two prerequisites once (skip what you already have), then open a **new** terminal:
+   ```powershell
+   winget install Microsoft.DotNet.SDK.10
+   winget install PostgreSQL.PostgreSQL.18
+   ```
+   Remember the password you give the PostgreSQL `postgres` user during its setup.
+2. Get the code: `git clone https://github.com/killmete/SASD_OGS` (or download the ZIP from GitHub and extract it).
+3. Double-click **`run.cmd`** in the repo folder (or run `.\run.cmd` in a terminal there).
+   - The first time it asks for the PostgreSQL password and saves it in the git-ignored
+     `src/GameStore.DomainLayer/appsettings.Development.local.json`.
+   - It checks .NET 10 and PostgreSQL, builds, creates/updates the database with the seed data, starts the
+     **REST API** (http://localhost:5080, Scalar UI at `/scalar`) and the **Web UI** (http://localhost:5090) in two
+     windows, and opens the browser.
+4. Stop: double-click **`stop.cmd`** (or close the two "GameStore" windows).
+
+| Command | What it does |
+|---|---|
+| `run.cmd` | Start everything (keeps the data from the last run) |
+| `run.cmd -Reset` | Wipe the database back to the seed data, then start (use before every demo / `.http` run) |
+| `run.cmd -SetPassword` | Ask for the PostgreSQL password again (wrong password, new PC) |
+| `stop.cmd` | Stop the API and UI started from this folder |
+
+### Manual steps (any OS)
+Needs: .NET SDK 10, PostgreSQL 18 on `localhost:5432` (Node.js only for the command-line `.http` runner).
 
 1. Create `src/GameStore.DomainLayer/appsettings.Development.local.json` (git-ignored) with your local password:
    ```json
@@ -51,10 +76,12 @@ Needs: .NET SDK 10, Node.js (for the `.http` runner), PostgreSQL 18 installed lo
 2. `dotnet tool restore` (installs the local `dotnet-ef` tool)
 3. `dotnet ef database update --project src/GameStore.DataAccessLayer --startup-project src/GameStore.DomainLayer`
    (creates the `gamestore` database, all tables and the seed data)
-4. `dotnet run --project src/GameStore.DomainLayer` (uses the Development profile) → API on http://localhost:5080, Scalar UI at http://localhost:5080/scalar
-5. Demo: open `src/GameStore.DomainLayer/GameStore.DomainLayer.http` in Visual Studio and send the requests in order,
-   or run them all: `npx httpyac send src/GameStore.DomainLayer/GameStore.DomainLayer.http --all`
-6. Tests: `dotnet test`
+4. `dotnet run --project src/GameStore.DomainLayer` → API on http://localhost:5080, Scalar UI at http://localhost:5080/scalar
+5. In a second terminal: `dotnet run --project src/GameStore.PresentationLayer` → Web UI on http://localhost:5090
+6. Demo with the `.http` file instead: open `src/GameStore.DomainLayer/GameStore.DomainLayer.http` in Visual Studio and
+   send the requests in order, or run them all: `npx httpyac send src/GameStore.DomainLayer/GameStore.DomainLayer.http --all`
+   (needs a freshly reset database).
+7. Tests: `dotnet test`
 
 ## Demo data (seed)
 | Who | Id | Bank account | Balance (THB) | Notes |
@@ -71,6 +98,7 @@ Reset the demo DB: `dotnet ef database drop --force` then step 3 above (same `--
 ## Layer map
 | Folder | Layer | Responsibility |
 |---|---|---|
+| `src/GameStore.PresentationLayer` | Presentation | Web UI: static HTML + CSS + JavaScript (no build step) served on :5090; calls only the REST API |
 | `src/GameStore.DomainLayer/Controllers` | Domain (REST API) | HTTP only: read request → call one service → return DTO |
 | `src/GameStore.DomainLayer/Services` | Domain | Business rules: purchase, game list, refund (+ `RefundRule`), search, interests/recommendations, seller |
 | `src/GameStore.DomainLayer/Bank` | Domain | Simulated bank: `IBankService` + `SimulatedBankService` |

@@ -56,7 +56,21 @@ builder.Services.AddControllers()
 
 builder.Services.AddOpenApi();
 
+// CORS: the browser UI is served from another origin (http://localhost:5090), so the browser blocks its calls
+// unless the API allows that origin. Origins come from config so a demo machine can change them without code.
+const string WebUiCorsPolicy = "WebUi";
+// No hard-coded fallback: appsettings.json is the single source of truth; missing config = no cross-origin access.
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(options => options.AddPolicy(WebUiCorsPolicy, policy => policy
+    .WithOrigins(allowedOrigins)
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
+
 var app = builder.Build();
+
+// CORS first (outermost): it answers OPTIONS preflights itself, and it adds its headers when the response starts,
+// so ProblemDetails written by the exception handler / status code pages (404, 422, ...) stay readable by the UI.
+app.UseCors(WebUiCorsPolicy);
 
 app.UseExceptionHandler();
 // Empty error responses (e.g. unknown URL -> 404) also get a ProblemDetails body.
