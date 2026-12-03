@@ -1,7 +1,7 @@
-<!-- Design (Phase 2): state diagrams for every status field. PROPOSED BY AI, waiting for team approval. -->
+<!-- Design (Phase 2): state diagrams for every status field. Proposed by AI, approved by team 3 Dec 2026; changes need the team's OK through the lead. -->
 # State Diagrams: GameStore
 
-> **สถานะ: ข้อเสนอจาก AI** ป้ายบนลูกศรเขียนสั้นๆ (Mermaid ไม่ชอบเครื่องหมาย `:` และ `{}` ในป้าย) endpoint เต็มอยู่ในตารางใต้แต่ละ diagram
+> **สถานะ: ทีมอนุมัติแล้ว (3 Dec 2026)** ป้ายบนลูกศรเขียนสั้นๆ (Mermaid ไม่ชอบเครื่องหมาย `:` และ `{}` ในป้าย) endpoint เต็มอยู่ในตารางใต้แต่ละ diagram
 
 ## 1. Game status: `games.status` (0-Draft, 1-OnSale, 2-Unlisted)
 
@@ -22,7 +22,7 @@ stateDiagram-v2
 | Draft → OnSale (1) | `POST /api/sellers/{sellerId}/games/{gameId}:publish` (UC-12) | ต้องมี genre อย่างน้อย 1 (D12) |
 | OnSale → Unlisted (2) | `POST /api/sellers/{sellerId}/games/{gameId}:unlist` (UC-12) | ผู้ที่ซื้อแล้วยังมีเกมใน Game List |
 | Unlisted → OnSale (1) | `POST /api/sellers/{sellerId}/games/{gameId}:publish` (UC-12) | ต้องมี genre อย่างน้อย 1 |
-| self-loop | `PUT /api/sellers/{sellerId}/games/{gameId}` (UC-12) | แก้ข้อมูลได้ทุกสถานะ status ไม่เปลี่ยน (D11) |
+| self-loop | `PUT /api/sellers/{sellerId}/games/{gameId}` (UC-12) | แก้ข้อมูลได้ทุกสถานะ status ไม่เปลี่ยน (D11). ถ้าเกม OnSale แล้ว genreIds ว่าง → **400** `An on-sale game needs at least one genre` (D22); Draft/Unlisted ไม่มี genre ได้ |
 | อื่นๆ (เช่น publish ตอน OnSale, unlist ตอน Draft) | — | **422** invalid status change |
 
 ไม่มีการลบเกม (ไม่มีสถานะ Deleted) เพราะ order_items อ้างถึงเกม ใช้ Unlisted แทน (D12)
@@ -78,7 +78,7 @@ stateDiagram-v2
 
 | สถานะ | ผล |
 |---|---|
-| Active (`false`) | Debit (ซื้อ), Credit (refund), deposit ทำได้ตามปกติ |
+| Active (`false`) | Debit (ซื้อ), Credit (refund), deposit ทำได้ตามปกติ (deposit ครั้งละ ≤ 1,000,000.00, D21) |
 | Frozen (`true`) | ทุกการเคลื่อนไหวเงินได้ **422** "Bank account is frozen" (D13) |
 
 ในเฟสนี้ **ไม่มี endpoint เปลี่ยน is_frozen** ค่ามาจาก seed data (ลูกค้า demo 1 คนมีบัญชี frozen) การอายัด/ปลดอายัดเป็นงานของธนาคารจริง

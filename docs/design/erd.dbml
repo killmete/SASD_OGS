@@ -1,11 +1,11 @@
-// Design (Phase 2): GameStore table design for dbdiagram.io. PROPOSED BY AI, waiting for team approval.
+// Design (Phase 2): GameStore table design for dbdiagram.io. Proposed by AI, approved by team 3 Dec 2026.
 // 12 tables. Money = numeric(12,2) in THB (D3). Time = timestamptz in UTC, set by the app via TimeProvider.
 // Enums are stored as smallint codes documented in data-dictionary.md (D19).
 // CHECK constraints are written in notes because they are enforced in EF Core (HasCheckConstraint).
 
 Project GameStore {
   database_type: 'PostgreSQL'
-  Note: 'SASD 2026 Group 4 - Online Game Store. Proposed by AI.'
+  Note: 'SASD 2026 Group 4 - Online Game Store. Proposed by AI, approved by team 3 Dec 2026.'
 }
 
 // ---------- Simulated bank ----------
@@ -124,7 +124,7 @@ Table refund_requests {
   reason varchar(500) [null, note: 'Customer text. NULL = no reason given']
   playtime_minutes int [not null, note: 'Snapshot of playtime when requested (D7)']
   status smallint [not null, note: '0-Approved, 1-Rejected (D6)']
-  decision_note varchar(200) [not null, note: 'Why approved/rejected, e.g. Played 150 minutes (must be < 120)']
+  decision_note varchar(200) [not null, note: 'Why approved/rejected, e.g. Bought within 14 days and played 30 minutes (< 120)']
   Indexes {
     order_item_id
   }

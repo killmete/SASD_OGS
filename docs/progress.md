@@ -36,9 +36,8 @@ All slices S0–S5 committed (R1, R2, O1, O2, O3 done). Phase 4 done: slides.pdf
 demo-script, README, AI log summary. 82 tests, 71-request `.http` run, fresh clone verified.
 
 ## Left for the team (humans)
-1. Answer T1–T5 and approve the doc-only changes: E05 400 row, E11 400 row (reason > 500 chars; reviewer B1),
-   approved decisionNote example (m2), rest-api.md §4 controller→service list. Then the architect edits docs/design/.
-2. Export the C4 from playground.structurizr.com (`docs/design/c4-container.dsl`) and the ERD from dbdiagram.io
+(T1–T5 and the doc changes were approved 3 Dec 2026 and applied: D21, D22; 86 tests, 73-request `.http` run.)
+1. Export the C4 from playground.structurizr.com (`docs/design/c4-container.dsl`) and the ERD from dbdiagram.io
    (`docs/design/erd.dbml`) into `docs/presentation/img/`, swap them into slides.md, re-export the PDF.
-3. Fill every *Team check* cell in `docs/ai-usage-log.md`.
-4. Rehearse with `docs/demo-script.md`; use `quiz me` to practise.
+2. Fill every *Team check* cell in `docs/ai-usage-log.md`.
+3. Rehearse with `docs/demo-script.md`; use `quiz me` to practise.

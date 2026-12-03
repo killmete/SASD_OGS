@@ -5,7 +5,7 @@ namespace GameStore.DomainLayer.Dtos;
 
 /// <summary>
 /// Body of POST and PUT seller games. Title and GenreIds are nullable so a missing value gets our own 400 message.
-/// A missing genreIds means "no genres" (allowed for a Draft; publishing needs at least one, D12).
+/// A missing genreIds means "no genres" (allowed for a Draft; publishing needs at least one, D12); an OnSale game must keep at least one genre (D22).
 /// </summary>
 public record SaveGameRequest(
     string? Title,

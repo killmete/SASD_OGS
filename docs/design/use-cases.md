@@ -1,7 +1,7 @@
-<!-- Design (Phase 2): use cases of GameStore. Status: PROPOSED BY AI, waiting for team approval. -->
+<!-- Design (Phase 2): use cases of GameStore. Proposed by AI, approved by team 3 Dec 2026; changes need the team's OK through the lead. -->
 # Use Cases: GameStore (Group 4, Problem B)
 
-> **สถานะ: ข้อเสนอจาก AI (Proposed by AI)** ทีมเป็นเจ้าของ design และเป็นผู้ตัดสินใจ ทุกจุดที่ต่างจาก starting design ใน PROMPT.md §8 มีบันทึกใน `decisions.md`
+> **สถานะ: ทีมอนุมัติแล้ว (3 Dec 2026)** ทีมเป็นเจ้าของ design และเป็นผู้ตัดสินใจ การแก้ไขหลังจากนี้ต้องให้ทีมตกลงผ่าน lead. ทุกจุดที่ต่างจาก starting design ใน PROMPT.md §8 มีบันทึกใน `decisions.md`
 
 ## 1. Actors
 
@@ -37,7 +37,7 @@
 | UC-24 | Set discounts | Sea | Seller | — | Next phase |
 
 - Kite level (summary): UC-00 รวม UC-01 ถึง UC-07, UC-10 รวม UC-11 ถึง UC-13
-- Demo support (ไม่ใช่ use case ของร้าน แต่ต้องใช้ตอน demo): ดูยอดเงินและเติมเงินบัญชีธนาคารจำลอง (`GET /api/bank/accounts/{accountNo}`, `:deposit`) ผูกกับ UC-02
+- Demo support (ไม่ใช่ use case ของร้าน แต่ต้องใช้ตอน demo): ดูยอดเงินและเติมเงินบัญชีธนาคารจำลอง (`GET /api/bank/accounts/{accountNo}`, `:deposit`) ผูกกับ UC-02. เติมเงินได้ครั้งละ > 0 ถึง 1,000,000.00 บาท ทศนิยมไม่เกิน 2 ตำแหน่ง (D21)
 
 ## 3. Use case text (Must และ Should, Sea level)
 
@@ -55,12 +55,12 @@
 **Main success scenario**
 1. Customer ขอรายการ genre ทั้งหมด (`GET /api/genres`)
 2. Customer ค้นหาเกมด้วยคำในชื่อเกม และ/หรือ genre และ/หรือ ช่วงราคา (`GET /api/games?search=&genreId=&minPrice=&maxPrice=&page=`)
-3. ระบบคืนรายการเกมที่ **OnSale เท่านั้น** ที่ตรงเงื่อนไข เรียงตามชื่อ หน้าละ 20 รายการ (ค้นหาชื่อแบบไม่สนตัวพิมพ์เล็กใหญ่ ด้วย ILIKE, D20)
+3. ระบบคืนรายการเกมที่ **OnSale เท่านั้น** ที่ตรงเงื่อนไข เรียงตามชื่อ หน้าละ 20 รายการ (ค้นหาชื่อแบบ substring ไม่สนตัวพิมพ์เล็กใหญ่ ด้วย ILIKE; `%` และ `_` ที่พิมพ์มาถือเป็นตัวอักษรธรรมดา ไม่ใช่ wildcard, D20)
 4. Customer เลือกเกม แล้วขอดูรายละเอียด (`GET /api/games/{gameId}`)
 5. ระบบคืนรายละเอียดเกม: ชื่อ คำอธิบาย ราคา (THB) genre ชื่อผู้ขาย วันวางขาย
 
 **Extensions**
-- 2a. `minPrice > maxPrice` หรือ `page < 1` → 400 Bad Request
+- 2a. `page < 1`, `minPrice`/`maxPrice` ติดลบ หรือ `minPrice > maxPrice` → 400 Bad Request
 - 2b. `genreId` ไม่มีอยู่จริง → คืนรายการว่าง (200) ไม่ถือเป็น error
 - 3a. ไม่มีเกมตรงเงื่อนไข → คืนรายการว่าง (200)
 - 4a. เกมไม่มีอยู่ หรือไม่ได้ OnSale (Draft/Unlisted) → 404 Not Found (หน้าร้านไม่แสดงเกมที่ไม่ได้ขาย, D15)
@@ -81,8 +81,8 @@
 | Trigger | Customer สั่งซื้อเกม 1 เกมหรือมากกว่าในครั้งเดียว (checkout) |
 
 **Main success scenario**
-1. Customer ส่งคำสั่งซื้อ `POST /api/customers/{customerId}/orders` body `{ "gameIds": [1, 5] }`
-2. ระบบตรวจว่า customer มีอยู่ รายการ gameIds ไม่ว่างและไม่ซ้ำ ทุกเกมมีอยู่และ OnSale และยังไม่อยู่ใน Game List ของ customer
+1. Customer ส่งคำสั่งซื้อ `POST /api/customers/{customerId}/orders` body `{ "gameIds": [5, 8] }`
+2. ระบบตรวจตามลำดับ: รายการ gameIds ไม่ว่างและไม่ซ้ำ → customer มีอยู่ → ทุกเกมมีอยู่ → ทุกเกม OnSale → ยังไม่อยู่ใน Game List ของ customer (ลำดับ extension: 2b, 2a, 2c, 2d, 2e)
 3. ระบบคำนวณยอดรวม = ผลรวม **ราคาปัจจุบันจาก database** (ไม่เชื่อราคาจาก request)
 4. ระบบเริ่ม database transaction เดียว (all-or-nothing):
    1. insert `orders` (ได้ order id)
@@ -90,17 +90,17 @@
    3. insert `order_items` ทีละเกม เก็บ `unit_price` = ราคาที่จ่ายจริง
    4. insert `game_list_entries` ทีละเกม (playtime 0)
    5. commit
-5. ระบบคืน 201 Created พร้อมใบสั่งซื้อ (order id, รายการเกม, ราคาที่จ่าย, ยอดรวม, ยอดเงินคงเหลือในบัญชี)
+5. ระบบคืน 201 Created (`Location: /api/customers/{customerId}/orders`) พร้อมใบสั่งซื้อ (order id, รายการเกม, ราคาที่จ่าย, ยอดรวม, ยอดเงินคงเหลือในบัญชี)
 
 **Extensions**
 - 2a. Customer ไม่มีอยู่ → 404
 - 2b. `gameIds` ว่าง หรือมี id ซ้ำกัน → 400
 - 2c. มี gameId ที่ไม่มีอยู่จริง → 404 (บอก id ที่ไม่พบ)
-- 2d. มีเกมที่ไม่ได้ OnSale (Draft/Unlisted) → 422 "Game is not on sale"
+- 2d. มีเกมที่ไม่ได้ OnSale (Draft/Unlisted) → 422 `Game {gameId} is not on sale`
 - 2e. มีเกมที่อยู่ใน Game List แล้ว → 409 Conflict ไม่ตัดเงิน
 - 4.2a. บัญชีถูกอายัด (frozen) → rollback ทั้งหมด → 422 "Bank account is frozen" ไม่มี order เกิดขึ้น (D4)
 - 4.2b. ยอดเงินไม่พอ → rollback ทั้งหมด → 422 "Insufficient funds" ยอดเงินไม่เปลี่ยน ไม่มี order
-- 4.4a. กดซื้อซ้ำพร้อมกัน (double click) → transaction ที่สองชน unique `(customer_id, game_id)` ของ `game_list_entries` → rollback → 409 (ตัดเงินครั้งเดียว)
+- 4.4a. กดซื้อซ้ำพร้อมกัน (double click) → transaction ที่สองชน unique `(customer_id, game_id)` ของ `game_list_entries` → rollback → 409 (ตัดเงินครั้งเดียว). ถ้ายอดเงินพอซื้อได้แค่ชุดเดียว request ที่สองอาจล้มตั้งแต่ขั้น Debit (4.2b) และได้ **422 "Insufficient funds"** แทน 409; ไม่ว่ากรณีไหน **เงินถูกตัดครั้งเดียว** และได้ order เดียว
 
 **Postconditions** (สำเร็จ) มี 1 order, order_items ตามจำนวนเกม, เกมทั้งหมดอยู่ใน Game List, ยอดเงินลดลงเท่ายอดรวม และมี bank_transactions ประเภท Debit 1 แถว. (ล้มเหลว) ไม่มีอะไรเปลี่ยนเลย
 
@@ -150,7 +150,7 @@
 
 **Extensions**
 - 1a. Customer ไม่มีอยู่ หรือเกมไม่อยู่ใน Game List → 404
-- 2a. minutes ≤ 0 หรือ > 1440 → 400
+- 2a. ไม่ส่ง minutes, minutes ≤ 0 หรือ > 1440 → 400 `minutes must be between 1 and 1440` (ตรวจก่อน 1a)
 
 **Postconditions** playtime_minutes เพิ่มขึ้นตาม minutes
 
@@ -170,7 +170,7 @@
 **กฎ refund (แบบ Steam):** อนุมัติเมื่อ **ซื้อมาไม่เกิน 14 วัน** (`now - added_at <= 14 วัน`) **และ** **เล่นน้อยกว่า 120 นาที** (`playtime_minutes < 120`). เป็น pure method เดียว `RefundRule.Check(purchasedAt, now, playtimeMinutes)`, เวลา "now" มาจาก `TimeProvider`
 
 **Main success scenario**
-1. Customer ส่ง `POST /api/customers/{customerId}/game-list/{gameId}:refund` body `{ "reason": "ไม่ชอบ" }` (reason ไม่บังคับ)
+1. Customer ส่ง `POST /api/customers/{customerId}/game-list/{gameId}:refund` body `{ "reason": "ไม่ชอบ" }` (reason ไม่บังคับ, ส่ง body ว่างได้; reason ว่างหรือมีแต่ช่องว่าง เก็บเป็น NULL)
 2. ระบบหา Game List entry และ order item ที่ผูกอยู่
 3. ระบบตรวจกฎ refund → ผ่าน
 4. ระบบเริ่ม database transaction เดียว:
@@ -179,9 +179,10 @@
    3. set `order_items.refunded_at = now` เฉพาะเมื่อยังเป็น NULL (ถ้าแก้ได้ 0 แถว แปลว่าถูก refund ไปแล้ว → rollback)
    4. delete `game_list_entries` แถวนั้น (เกมออกจาก Game List, D5)
    5. commit
-5. ระบบคืน 200 พร้อมผล: refundRequestId, status Approved, amount, decisionNote, ยอดเงินคงเหลือ
+5. ระบบคืน 200 พร้อมผล: refundRequestId, status Approved, amount, decisionNote (เช่น "Bought within 14 days and played 30 minutes (< 120)"), ยอดเงินคงเหลือ
 
 **Extensions**
+- 1a. reason ยาวเกิน 500 ตัวอักษร → 400 `reason must be at most 500 characters` (ตรวจก่อน 2a ไม่บันทึกอะไร)
 - 2a. Customer ไม่มีอยู่ หรือเกมไม่อยู่ใน Game List (รวมถึงกรณี refund ซ้ำ เพราะ entry ถูกลบแล้ว) → 404
 - 3a. ซื้อมาเกิน 14 วัน → insert `refund_requests` status 1-Rejected พร้อม decision_note (เช่น "Bought 20 days ago (limit 14 days)") → คืน 422 พร้อมเหตุผล; เงินและ Game List ไม่เปลี่ยน (D6)
 - 3b. เล่น 120 นาทีขึ้นไป → เหมือน 3a, decision_note เช่น "Played 150 minutes (must be < 120)"
@@ -211,7 +212,7 @@
 5. ระบบคืนเกม OnSale ที่มี genre ตรงกับความสนใจอย่างน้อย 1 genre และ customer ยังไม่มีใน Game List เรียงตาม (1) จำนวน genre ที่ตรงมากก่อน (2) จำนวนที่ขายได้ (ไม่นับที่ refund) มากก่อน (3) ชื่อเกม สูงสุด 10 เกม (D9)
 
 **Extensions**
-- 2a. genreIds มี id ที่ไม่มีอยู่ หรือซ้ำกัน → 400
+- 2a. ไม่ส่ง genreIds → 400 `genreIds is required (use [] to clear all interests)`; มี id ซ้ำกัน → 400; มี id ที่ไม่มีอยู่ → 400 เช่น `Genre 99 does not exist`
 - 2b. genreIds เป็น `[]` → ล้างความสนใจทั้งหมด (200)
 - 5a. ยังไม่ตั้งความสนใจ → คืนรายการว่าง (200)
 - 1a/4a. Customer ไม่มีอยู่ → 404
@@ -233,13 +234,13 @@
 
 **Main success scenario**
 1. Seller ส่ง `POST /api/sellers/{sellerId}/games` body `{ "title", "description", "price", "releaseDate", "genreIds" }`
-2. ระบบตรวจข้อมูล: title ไม่ว่าง (≤ 150 ตัวอักษร), price > 0 (D16) และทศนิยมไม่เกิน 2 ตำแหน่ง (D3), genreIds มีอยู่จริงและไม่ซ้ำ
+2. ระบบตรวจข้อมูล: title ไม่ว่าง (≤ 150 ตัวอักษร), price > 0 (D16) ทศนิยมไม่เกิน 2 ตำแหน่ง (D3) และไม่เกิน 9999999999.99, genreIds มีอยู่จริงและไม่ซ้ำ (genreIds ว่างได้ เพราะเกมใหม่เป็น Draft)
 3. ระบบ insert `games` สถานะ **0-Draft** ผูกกับ seller และ insert `game_genres`
-4. ระบบคืน 201 Created พร้อมข้อมูลเกม (ยังไม่แสดงในร้านจนกว่าจะ publish)
+4. ระบบคืน 201 Created (`Location: /api/sellers/{sellerId}/games`) พร้อมข้อมูลเกม (ยังไม่แสดงในร้านจนกว่าจะ publish)
 
 **Extensions**
 - 1a. Seller ไม่มีอยู่ → 404
-- 2a. ข้อมูลไม่ถูกต้อง (title ว่าง, price ≤ 0, genreId ไม่มีจริง) → 400
+- 2a. ข้อมูลไม่ถูกต้อง (title ว่าง/ยาวเกิน, price ≤ 0/ทศนิยมเกิน/เกินขนาด, genreId ซ้ำหรือไม่มีจริง) → 400 (ข้อความตาม `rest-api.md`)
 
 **Postconditions** มีเกมใหม่สถานะ Draft ของ seller นี้
 
@@ -269,7 +270,8 @@
 
 **Extensions**
 - 2a. เกมไม่มีอยู่ หรือเป็นของ seller อื่น → 404 (ไม่บอกว่าเกมมีอยู่, D10)
-- 2b. ข้อมูลแก้ไขไม่ถูกต้อง → 400
+- 2b. ข้อมูลแก้ไขไม่ถูกต้อง (กฎเดียวกับ UC-11 ขั้น 2) → 400
+- 2b1. แก้เกมที่ **OnSale** ให้ไม่มี genre (genreIds `[]` หรือไม่ส่งมา) → 400 `An on-sale game needs at least one genre` (D22). เกม Draft/Unlisted ไม่มี genre ได้
 - 2c. เปลี่ยนสถานะไม่ได้ (เช่น publish เกมที่ OnSale อยู่แล้ว, unlist เกม Draft) → 422 (D12)
 - 2d. publish เกมที่ไม่มี genre เลย → 422 "A game needs at least one genre before publishing" (D12)
 

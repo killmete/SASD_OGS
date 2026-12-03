@@ -13,11 +13,6 @@ namespace GameStore.DomainLayer.Services;
 /// </summary>
 public class SellerGameService(GameStoreDbContext db, TimeProvider time)
 {
-    // games.title is varchar(150) (erd.dbml).
-    public const int MaxTitleLength = 150;
-    // games.price is numeric(12,2): 10 digits before the point. A bigger value would be a database error (500), so reject it as 400.
-    public const decimal MaxPrice = 9_999_999_999.99m;
-
     /// <summary>All games of the seller in every status, ordered by id (E13).</summary>
     public async Task<List<SellerGameDto>> GetGamesAsync(int sellerId)
     {
@@ -35,7 +30,7 @@ public class SellerGameService(GameStoreDbContext db, TimeProvider time)
     public async Task<SellerGameDto> AddGameAsync(int sellerId, SaveGameRequest request)
     {
         await EnsureSellerExistsAsync(sellerId);
-        List<int> genreIds = await ValidateAsync(request);
+        List<int> genreIds = await SellerGameValidation.ValidateAsync(db, request);
 
         DateTime utcNow = time.GetUtcNow().UtcDateTime;
         // PostgreSQL keeps microseconds (1 tick = 0.1 µs): cut the rest so this response and later reads show the same time.
@@ -64,18 +59,23 @@ public class SellerGameService(GameStoreDbContext db, TimeProvider time)
 
     /// <summary>
     /// Edits title, description, price, release date and genres (replaced as a whole set). Status never changes here (E15, UC-12, D11).
-    /// A new price only affects later purchases: past order_items keep the unit_price that was paid.
+    /// A new price only affects later purchases: past order_items keep the unit_price that was paid. An on-sale game keeps at least one genre.
     /// </summary>
     public async Task<SellerGameDto> EditGameAsync(int sellerId, int gameId, SaveGameRequest request)
     {
         Game game = await FindOwnGameAsync(sellerId, gameId);
-        List<int> genreIds = await ValidateAsync(request);
+        List<int> genreIds = await SellerGameValidation.ValidateAsync(db, request);
+        // Same rule as publish (D12): a game on sale must stay findable by genre. Drafts/Unlisted may have none.
+        if (game.Status == GameStatus.OnSale && genreIds.Count == 0)
+        {
+            throw ApiException.BadRequest("An on-sale game needs at least one genre");
+        }
 
         game.Title = request.Title!.Trim();
         game.Description = request.Description;
         game.Price = request.Price;
         game.ReleaseDate = request.ReleaseDate;
-        ReplaceGenres(game, genreIds);
+        SellerGameValidation.ReplaceGenres(game, genreIds);
 
         // One SaveChanges updates the game and its game_genres rows together (all or nothing).
         await db.SaveChangesAsync();
@@ -134,68 +134,6 @@ public class SellerGameService(GameStoreDbContext db, TimeProvider time)
             .Include(g => g.GameGenres)
             .FirstOrDefaultAsync(g => g.Id == gameId && g.SellerId == sellerId)
             ?? throw ApiException.NotFound($"Game {gameId} not found for seller {sellerId}");
-    }
-
-    // UC-11 step 2: checks the request (400 on any problem) and returns the genre ids to save.
-    private async Task<List<int>> ValidateAsync(SaveGameRequest request)
-    {
-        string title = request.Title?.Trim() ?? "";
-        if (title.Length == 0)
-        {
-            throw ApiException.BadRequest("title must not be empty");
-        }
-        if (title.Length > MaxTitleLength)
-        {
-            throw ApiException.BadRequest($"title must be at most {MaxTitleLength} characters");
-        }
-
-        if (request.Price <= 0)
-        {
-            throw ApiException.BadRequest("price must be greater than 0");
-        }
-        // Money is numeric(12,2): more than 2 decimals is invalid input (D3).
-        if (decimal.Round(request.Price, 2) != request.Price)
-        {
-            throw ApiException.BadRequest("price must have at most 2 decimal places");
-        }
-        if (request.Price > MaxPrice)
-        {
-            throw ApiException.BadRequest("price must be at most 9999999999.99");
-        }
-
-        List<int> genreIds = request.GenreIds ?? new List<int>();
-        if (genreIds.Distinct().Count() != genreIds.Count)
-        {
-            throw ApiException.BadRequest("genreIds must not contain duplicates");
-        }
-
-        var existingIds = await db.Genres.AsNoTracking()
-            .Where(g => genreIds.Contains(g.Id))
-            .Select(g => g.Id)
-            .ToListAsync();
-        foreach (int id in genreIds)
-        {
-            // Unknown genre id is invalid input (400), not "not found" (404): the URL itself is fine.
-            if (!existingIds.Contains(id))
-            {
-                throw ApiException.BadRequest($"Genre {id} does not exist");
-            }
-        }
-        return genreIds;
-    }
-
-    // Replace-all: remove genres that are not wanted any more, add the new ones. Unchanged rows stay as they are.
-    private static void ReplaceGenres(Game game, List<int> genreIds)
-    {
-        game.GameGenres.RemoveAll(gg => !genreIds.Contains(gg.GenreId));
-        foreach (int genreId in genreIds)
-        {
-            bool alreadyLinked = game.GameGenres.Any(gg => gg.GenreId == genreId);
-            if (!alreadyLinked)
-            {
-                game.GameGenres.Add(new GameGenre { GenreId = genreId });
-            }
-        }
     }
 
     // Manual mapping of a game (with its GameGenres loaded) to the seller's DTO.

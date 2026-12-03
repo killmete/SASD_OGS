@@ -1,4 +1,4 @@
-' Design (Phase 2): GameStore use case diagram. PROPOSED BY AI, waiting for team approval.
+' Design (Phase 2): GameStore use case diagram. Proposed by AI, approved by team 3 Dec 2026.
 ' Style follows the instructor's example: Kite = orange fill, Sea = blue fill,
 ' Next phase = white fill with a blue outline, plus a legend.
 @startuml GameStoreUseCases

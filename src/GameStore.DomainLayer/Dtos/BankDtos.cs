@@ -3,7 +3,7 @@ using GameStore.DataAccessLayer.Entities;
 
 namespace GameStore.DomainLayer.Dtos;
 
-/// <summary>Body of :deposit (demo only). Amount must be &gt; 0 with at most 2 decimals.</summary>
+/// <summary>Body of :deposit (demo only). Amount must be &gt; 0 with at most 2 decimals and at most 1000000.00 (D21).</summary>
 public record DepositRequest(decimal Amount);
 
 /// <summary>A bank account with its balance and the 10 latest transactions.</summary>

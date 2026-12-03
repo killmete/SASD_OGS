@@ -92,13 +92,14 @@
 | `PurchaseService.cs` | UC-02 (E07) | ซื้อเกม all-or-nothing (180 บรรทัด) |
 | `OrderHistoryService.cs` | UC-07 (E08) | ประวัติ order อ่านอย่างเดียว (ย้ายมาจาก `PurchaseService`) |
 | `GameListService.cs` | UC-03, UC-04 (E09, E10) | อ่าน Game List และเพิ่ม playtime |
-| `SellerGameService.cs` | UC-11, UC-12 (E13-E17) | seller เพิ่ม/แก้/publish/unlist เกมของตัวเอง (หัวข้อ 2.9) |
+| `SellerGameService.cs` | UC-11, UC-12 (E13-E17) | seller เพิ่ม/แก้/publish/unlist เกมของตัวเอง (146 บรรทัด, หัวข้อ 2.9) |
+| `SellerGameValidation.cs` | UC-11, UC-12 | `static class` ตัวช่วยที่แยกออกจาก `SellerGameService` ให้ไฟล์สั้น: `ValidateAsync` (เช็ก request, 400) และ `ReplaceGenres` (แทนที่ genre ทั้งชุด). ไม่มี state รับ `DbContext` เป็นพารามิเตอร์ (หัวข้อ 2.9) |
 | `SellerSalesService.cs` | UC-13 (E18) | รายงานยอดขายต่อเกม อ่านอย่างเดียว |
 | `InterestService.cs` | UC-06 (E05) | ตั้ง interests แบบ replace-all (หัวข้อ 2.10) |
 | `RecommendationService.cs` | UC-06 (E06) | เกมแนะนำตาม interests (D9) |
 | `RefundService.cs` | UC-05 (E11, E12) | ขอคืนเงิน all-or-nothing + ประวัติคำขอ (169 บรรทัด, หัวข้อ 2.11) |
 | `GameSearchService.cs` | UC-01, UC-06 บางส่วน (E01-E04) | genres, ค้นหา/ดูเกม (OnSale เท่านั้น, D15), ข้อมูลลูกค้า |
-| `BankDemoService.cs` | E19, E20 | ดูบัญชี + เติมเงิน (เฉพาะ demo; เปิด transaction เอง เพราะ bank ไม่เปิดให้) |
+| `BankDemoService.cs` | E19, E20 | ดูบัญชี + เติมเงิน (เฉพาะ demo; เปิด transaction เอง เพราะ bank ไม่เปิดให้; เติมได้ไม่เกิน `MaxDeposit` = 1,000,000.00 ต่อครั้ง, D21, `:17`, `:38-41`) |
 | `RefundRule.cs` | UC-03/04/05 | กฎ refund เป็น pure method ใช้ทั้งโชว์ `isRefundable` และตัดสิน refund จริง (หัวข้อ 3.6) |
 
 `GameSearchService` (`:25-71`): กรองด้วย `ILike` (ไม่สนตัวพิมพ์, escape `%` `_`), genre, ช่วงราคา, หน้าละ 20 (`PageSize`, `:14`, D20); validate ที่ `:109-123`.
@@ -151,13 +152,15 @@ request DTO ใช้ชนิด nullable (`List<int>?`, `int?`) เพื่�
 - `TestDatabase.cs`: สร้าง DB แยกชื่อ `gamestore_test` (`:16`) drop + migrate ใหม่หนึ่งครั้งต่อรอบ (`:58-59`) ถ้าไม่มี PostgreSQL จะ skip เทสต์ที่ใช้ DB (`SkipIfUnavailable`, `:26`)
   `CreateFactory` (`:33`) เปลี่ยน DbContext ของ API ให้ชี้ไป `gamestore_test`
 - `DbCollection.cs`: collection ชื่อ `"Database"` ให้เทสต์ที่ใช้ DB รันทีละตัว (ไม่ขนานกัน)
-- `PurchaseApiTests.cs`: 409/422/404/400, ซื้อสำเร็จ, deposit, และ `Double_click_purchase_creates_one_order_one_debit_and_one_game_list_entry` (`:216`) ยิง 2 request พร้อมกันด้วย `Task.WhenAll`
+- `PurchaseApiTests.cs` (214 บรรทัด): 409/422/404/400, ซื้อสำเร็จ, และ `Double_click_purchase_creates_one_order_one_debit_and_one_game_list_entry` (`:188`) ยิง 2 request พร้อมกันด้วย `Task.WhenAll`
+- `BankDepositApiTests.cs` (4 test, ย้ายมาจาก `PurchaseApiTests.cs`): เติมเงินบัญชี frozen = 422, จำนวน 0 = 400, เกิน 1,000,000.00 = 400 และยอดไม่เปลี่ยน (D21, `:53`), เท่ากับ 1,000,000.00 พอดีผ่าน (`:71`)
+- `SellerGenreRuleApiTests.cs` (2 test): PUT เกม OnSale ที่ `genreIds` ว่าง/ไม่ส่ง = 400 `An on-sale game needs at least one genre` (D22, `:15`); บันทึก Draft ที่ genre ว่างยังได้ 200 (`:42`)
 - `GameListApiTests.cs`, `BrowseApiTests.cs`, `SeedSmokeTests.cs`: test ของ UC-03/04, UC-01 และ seed. `RollbackAfterDebitTests.cs`: ตรวจ rollback หลัง debit
 - `SellerGamesApiTests.cs` (14 test: Draft ไม่อยู่ในร้าน, publish ต้องมี genre, 404 ของ seller อื่น, 400 ราคา/ชื่อ/genre), `SellerSalesApiTests.cs` (2 test: D11 และการนับยอดขาย), `SellerTestHelpers.cs` (ตัวช่วย)
 - `RecommendationApiTests.cs` (S4, 7 test): replace-all ของ interests, 400/404, interests ว่าง = list ว่าง, ลำดับตาม D9, เกมที่ซื้อแล้วหายจากรายการแนะนำ
 - `RefundApiTests.cs` (S5, 8 test): refund สำเร็จ (คืนเงินครั้งเดียว + เกมหาย), refund ซ้ำ = 404, เล่นครบ 120 นาที/เกิน 14 วัน = 422 + บันทึกแถว Rejected, บัญชี frozen = 422 + rollback ไม่บันทึกอะไร, ซื้อใหม่หลัง refund ได้ (D14), reason ยาวเกิน 500 = 400, ลูกค้าไม่มี = 404
 - `RefundConcurrencyTests.cs` (S5, 2 test): refund 2 request พร้อมกัน = 200 หนึ่ง 404 หนึ่ง เครดิตครั้งเดียว; refund ชนกับ play ที่ทำให้ถึง 120 นาที ต้องไม่ได้เงินคืนหลัง 120 (ผลขึ้นกับว่าใครได้ row lock ก่อน แต่เงินขยับไม่เกินหนึ่งครั้งและตรงกับคำตอบเสมอ)
-- `RefundTestHelpers.cs` (ตัวช่วย). รวมทั้ง solution 82 test (ตัวเลขจาก `docs/ai-usage-log.md` แถว 10)
+- `RefundTestHelpers.cs` (ตัวช่วย). รวมทั้ง solution 86 test (`dotnet test` 86/86)
 - เทสต์ใช้ PostgreSQL ที่ติดตั้งในเครื่อง ไม่ใช้ Docker/Testcontainers
 
 ### 2.9 Seller (S3): `SellerGamesController`, `SellerGameService`, `SellerSalesService`, `SellerDtos`
@@ -165,13 +168,14 @@ request DTO ใช้ชนิด nullable (`List<int>?`, `int?`) เพื่�
 กติกาที่ใช้ทั้งชุด (UC-11/12/13):
 - **D10 seller เห็นและแก้ได้เฉพาะเกมของตัวเอง**: `FindOwnGameAsync` (`SellerGameService.cs:131-137`) ค้นด้วย `g.Id == gameId && g.SellerId == sellerId` ใน query เดียว
   เกมของ seller อื่นจึงได้ **404 ข้อความเดียวกับเกมที่ไม่มีจริง** (`Game {id} not found for seller {sellerId}`) ไม่รั่วว่า id นั้นมีอยู่. ยังไม่มีระบบ login (seller id มาจาก URL)
-- **D12 สถานะ**: เกมใหม่เป็น `Draft` เสมอ (`:50`) -> `OnSale` ด้วย `:publish` -> `Unlisted` ด้วย `:unlist` -> publish กลับเป็น `OnSale` ได้อีก (Draft -> OnSale <-> Unlisted).
+- **D12 สถานะ**: เกมใหม่เป็น `Draft` เสมอ (`:45`) -> `OnSale` ด้วย `:publish` -> `Unlisted` ด้วย `:unlist` -> publish กลับเป็น `OnSale` ได้อีก (Draft -> OnSale <-> Unlisted).
   `PublishAsync` (`:86-103`): ถ้าเป็น `OnSale` อยู่แล้ว 422 (`:90-93`); ถ้า `GameGenres.Count == 0` 422 `A game needs at least one genre before publishing` (`:95-98`) เพราะเกมที่ขายต้องค้นหาตาม genre และถูกแนะนำตาม interests ได้.
-  `UnlistAsync` (`:106-118`): ต้องเป็น `OnSale` เท่านั้น ไม่งั้น 422 (`:110-113`) เช่น unlist เกม Draft (`.http:333-336`). คนที่ซื้อไปแล้วยังเก็บเกมใน Game List (`GameListService` ไม่กรองสถานะ)
-- **D11 แก้ราคาไม่กระทบประวัติ**: `EditGameAsync` (`:69-83`) เปลี่ยน `games.price` เท่านั้น. `order_items.unit_price` เป็นสำเนาของราคาที่จ่ายจริงตอนซื้อ (`PurchaseService.cs:57`) จึงไม่ถูกแตะ
-  พิสูจน์ใน `.http:269-284` (แก้ 99 -> 79 แต่ประวัติยังเห็น 99) และเทสต์ `SellerSalesApiTests.cs:19`. `EditGameAsync` ไม่เปลี่ยน status (แก้ได้ทุกสถานะ)
-- **Validate** (`ValidateAsync` `:140-185`): ชื่อไม่ว่างและไม่เกิน 150 ตัว, ราคา > 0, ทศนิยมไม่เกิน 2 ตำแหน่ง, ไม่เกิน `MaxPrice` (`:19`, กัน overflow ของ `numeric(12,2)` ที่จะกลายเป็น 500), genre ไม่ซ้ำและมีจริง (400 ไม่ใช่ 404 เพราะ URL ถูกต้อง). `genreIds` ว่าง/ไม่ส่ง = Draft ไม่มี genre ได้
-- **แทนที่ genre ทั้งชุด**: `ReplaceGenres` (`:188-199`) ลบแถวที่ไม่ต้องการ เพิ่มแถวใหม่ แถวเดิมไม่แตะ. `SaveChangesAsync` ครั้งเดียวเขียน `games` + `game_genres` พร้อมกัน (all-or-nothing)
+  `UnlistAsync` (`:106-118`): ต้องเป็น `OnSale` เท่านั้น ไม่งั้น 422 (`:110-113`) เช่น unlist เกม Draft (`.http:351-354`). คนที่ซื้อไปแล้วยังเก็บเกมใน Game List (`GameListService` ไม่กรองสถานะ)
+- **D11 แก้ราคาไม่กระทบประวัติ**: `EditGameAsync` (`:64-83`) เปลี่ยน `games.price` เท่านั้น. `order_items.unit_price` เป็นสำเนาของราคาที่จ่ายจริงตอนซื้อ (`PurchaseService.cs:57`) จึงไม่ถูกแตะ
+  พิสูจน์ใน `.http:278-293` (แก้ 99 -> 79 แต่ประวัติยังเห็น 99) และเทสต์ `SellerSalesApiTests.cs:19`. `EditGameAsync` ไม่เปลี่ยน status (แก้ได้ทุกสถานะ)
+- **Validate** (`SellerGameValidation.ValidateAsync`, `SellerGameValidation.cs:21-66`): ชื่อไม่ว่างและไม่เกิน 150 ตัว, ราคา > 0, ทศนิยมไม่เกิน 2 ตำแหน่ง, ไม่เกิน `MaxPrice` (`SellerGameValidation.cs:18`, กัน overflow ของ `numeric(12,2)` ที่จะกลายเป็น 500), genre ไม่ซ้ำและมีจริง (400 ไม่ใช่ 404 เพราะ URL ถูกต้อง). `genreIds` ว่าง/ไม่ส่ง = Draft ไม่มี genre ได้
+- **D22 เกม OnSale ต้องเหลืออย่างน้อย 1 genre**: `EditGameAsync` เช็กหลัง validate (`:69-72`) ถ้า `game.Status == OnSale` และ `genreIds` ว่าง/ไม่ส่ง -> 400 `An on-sale game needs at least one genre` กฎเดียวกับ publish (D12) ไม่งั้นเกมที่ขายอยู่จะหายจากการค้นหาตาม genre และ recommendation. Draft/Unlisted ไม่มี genre ได้. เทสต์ `SellerGenreRuleApiTests.cs`, request `.http:295-303` (ดู Q&A ข้อ 33a ใน `docs/qa-prep.md`)
+- **แทนที่ genre ทั้งชุด**: `SellerGameValidation.ReplaceGenres` (`SellerGameValidation.cs:69-80`) ลบแถวที่ไม่ต้องการ เพิ่มแถวใหม่ แถวเดิมไม่แตะ. `SaveChangesAsync` ครั้งเดียวเขียน `games` + `game_genres` พร้อมกัน (all-or-nothing)
 - `SellerSalesService.GetSalesAsync` (`SellerSalesService.cs:16-37`): ต่อหนึ่งเกมของ seller (ทุกสถานะ แม้ไม่เคยขาย) นับ `unitsSold` = order_items ทั้งหมด, `unitsRefunded` = ที่มี `refunded_at`, `revenue` = ผลรวม `unit_price` ของรายการที่ยังไม่ refund (D18: คำนวณเฉย ๆ ไม่มีการจ่ายเงินให้ seller).
   `Sum` ของศูนย์แถวใน SQL ได้ NULL จึง cast เป็น `decimal?` แล้ว `?? 0m` (`:35`)
 
@@ -190,7 +194,7 @@ Test: `SellerGamesApiTests.cs` (14 test) และ `SellerSalesApiTests.cs` (2 t
   2. โหลด candidate จาก DB (`:44-55`): `OnSale` + มีอย่างน้อย 1 genre ตรง interest + **ยังไม่อยู่ใน Game List ของลูกค้า**; พร้อมนับ `UnitsSold` = order_items ที่ `refunded_at` เป็น null
   3. เรียงใน C# (`:57-65`) ตาม (1) จำนวน genre ที่ตรง interest มาก -> น้อย, (2) `UnitsSold` มาก -> น้อย, (3) ชื่อ A -> Z แบบ `StringComparer.Ordinal`, (4) id; เอา 10 อันดับแรก (`MaxRecommendations`, `:17`)
   แล้วแมปเป็น `GameSummaryDto` ตัวเดียวกับที่ค้นหาในร้านใช้ (`:68-74`)
-- Test: `RecommendationApiTests.cs`; request เดโมอยู่ที่ `.http:354-438` (ตั้ง interests, ดูเกมแนะนำ, เปลี่ยน, ล้าง, 400/404)
+- Test: `RecommendationApiTests.cs`; request เดโมอยู่ที่ `.http:372-456` (ตั้ง interests, ดูเกมแนะนำ, เปลี่ยน, ล้าง, 400/404)
 
 ### 2.11 Refund (S5): `RefundService`, `RefundDtos`, E11 ใน `GameListController`, E12 ใน `CustomersController`
 
@@ -202,7 +206,7 @@ Test: `SellerGamesApiTests.cs` (14 test) และ `SellerSalesApiTests.cs` (2 t
   - D6 คำขอที่ถูกปฏิเสธก็บันทึกเป็นแถว `Rejected` ใน `refund_requests` (ใช้เป็นประวัติ) แล้วตอบ 422
   - D7 `refund_requests.playtime_minutes` เก็บ snapshot ตอนขอ (`RefundService.cs:54`) เพราะแถว Game List ถูกลบตอนอนุมัติ
   - D13 บัญชี frozen รับเงินคืนไม่ได้ -> 422 และ rollback ทั้งหมด (ไม่เหลือแม้แต่แถว Approved)
-  - จำนวนเงินคืน = `order_items.unit_price` (ราคาที่จ่ายจริง, `:105-108`) ไม่ใช่ราคาปัจจุบันของเกม จึงถูกต้องแม้ seller แก้ราคาหรือ unlist เกมแล้ว (`.http:552-560`)
+  - จำนวนเงินคืน = `order_items.unit_price` (ราคาที่จ่ายจริง, `:105-108`) ไม่ใช่ราคาปัจจุบันของเกม จึงถูกต้องแม้ seller แก้ราคาหรือ unlist เกมแล้ว (`.http:570-578`)
   - เกม Unlisted ยังขอคืนได้ถ้าเข้าเงื่อนไข เพราะเกมยังอยู่ใน Game List (D12)
 - **`refund_requests` ไม่มี `customer_id`**: E12 หาเจ้าของผ่าน `order_items -> orders` (`RefundService.cs:81-87`, `Where(r => r.OrderItem!.Order!.CustomerId == customerId)`) เรียงใหม่ก่อน (`RequestedAt` ลดลง แล้ว `Id` ลดลง)
 - **reason**: ไม่ส่ง/ว่าง = เก็บเป็น NULL, ยาวเกิน 500 ตัว = 400 (`CleanReason`, `MaxReasonLength = 500` ตรงกับ `varchar(500)`)
@@ -215,14 +219,14 @@ Test: `SellerGamesApiTests.cs` (14 test) และ `SellerSalesApiTests.cs` (2 t
 
 ### 3.1 UC-02 ซื้อเกม: `POST /api/customers/{customerId}/orders`
 
-Request ใน `.http`: `GameStore.DomainLayer.http:127-133`
+Request ใน `.http`: `GameStore.DomainLayer.http:136-142`
 ```http
 POST http://localhost:5080/api/customers/2/orders
 Content-Type: application/json
 
 { "gameIds": [5] }
 ```
-(Malee id 2 ซื้อเกม 5 ราคา 890.00 หลังเติมเงิน 1000.00 ที่ `.http:119-125` ได้ 201.)
+(Malee id 2 ซื้อเกม 5 ราคา 890.00 หลังเติมเงิน 1000.00 ที่ `.http:128-134` ได้ 201.)
 
 ลำดับการทำงาน:
 
@@ -254,7 +258,7 @@ Content-Type: application/json
    - ถ้าได้ 0 แถว -> `FindFailureReasonAsync` (`:91-100`) อ่านบัญชีเพื่อบอกว่า `AccountNotFound`, `AccountFrozen` หรือ `InsufficientFunds`
    - ถ้าสำเร็จ -> `AddTransactionAsync` (`:104-115`) insert `bank_transactions` (Debit, reference `ORDER-{id}`)
 5. **ตารางที่ถูกแตะทั้งหมด**: อ่าน `customers`, `games`, `game_list_entries`, `bank_accounts`; เขียน `orders`, `bank_accounts` (UPDATE), `bank_transactions`, `order_items`, `game_list_entries`
-6. **Response** 201 + `OrderDto` (`OrderDtos.cs:8-13`): `orderId`, `orderedAt`, `totalAmount`, `items[]` (`orderItemId`, `gameId`, `title`, `unitPrice`, `refundedAt: null`), `balanceAfter` (ตัวอย่าง: เติม 1000 + มี 50 = 1050, ซื้อ 890 -> เหลือ 160.00 ตรงกับคอมเมนต์ใน `.http:174`)
+6. **Response** 201 + `OrderDto` (`OrderDtos.cs:8-13`): `orderId`, `orderedAt`, `totalAmount`, `items[]` (`orderItemId`, `gameId`, `title`, `unitPrice`, `refundedAt: null`), `balanceAfter` (ตัวอย่าง: เติม 1000 + มี 50 = 1050, ซื้อ 890 -> เหลือ 160.00 ตรงกับคอมเมนต์ใน `.http:183`)
 
 **ทางที่ล้มเหลว** (ทุกอันมีใน `.http`):
 
@@ -263,20 +267,20 @@ Content-Type: application/json
 | gameIds ว่าง | `:79-85` | 400 |
 | เกมไม่มีจริง (999) | `:87-93` | 404 |
 | เงินไม่พอ (Malee ซื้อเกม 5 ตอนมี 50) | `:95-101` | 422 `Insufficient funds: need 890.00, balance 50.00`; rollback, ไม่มี order |
-| ซื้อซ้ำ (Somchai มีเกม 1) | `:180-186` | 409 `Game 1 is already in your Game List`; ไม่ตัดเงิน เพราะเช็กก่อนเริ่ม transaction |
-| เกม Draft (18) | `:188-194` | 422 |
-| บัญชี frozen (Preecha) | `:196-202` | 422 `Bank account is frozen` |
+| ซื้อซ้ำ (Somchai มีเกม 1) | `:189-195` | 409 `Game 1 is already in your Game List`; ไม่ตัดเงิน เพราะเช็กก่อนเริ่ม transaction |
+| เกม Draft (18) | `:197-203` | 422 |
+| บัญชี frozen (Preecha) | `:205-211` | 422 `Bank account is frozen` |
 
 **Double-click -> 409 (ทางที่ผ่าน unique index)**: กรณีที่ 2 request มาพร้อมกัน ทั้งคู่ผ่านการเช็ก `EnsureNotOwnedAsync` (`:30`) เพราะอีกฝั่งยังไม่ commit.
 - request A: insert order, debit, insert order_items + game_list_entries, commit
 - request B: insert order, debit (UPDATE ต้องรอ row lock ของบัญชีจน A commit), แล้ว insert `game_list_entries` ชน unique `(customer_id, game_id)` (`GameStoreDbContext.cs:175`)
 - Npgsql โยน `PostgresException` ที่ `SqlState == "23505"` (`PostgresErrorCodes.UniqueViolation`) ห่อใน `DbUpdateException` ถูกจับที่ `PurchaseService.cs:70`
   -> `RollbackAsync()` (`:74`) ซึ่ง **ยกเลิกการ debit ของ B ด้วย** -> throw `AlreadyOwnedConflictAsync` (`:75`, `:122-127`) -> 409
-- ผล: 1 order, 1 debit, 1 game list entry. เทสต์พิสูจน์ที่ `PurchaseApiTests.cs:216-242`
+- ผล: 1 order, 1 debit, 1 game list entry. เทสต์พิสูจน์ที่ `PurchaseApiTests.cs:187-213`
 
 ### 3.2 UC-03 Game List: `GET /api/customers/{customerId}/game-list`
 
-`.http:135-139` (Malee หลังซื้อ ต้องมีเกม 5, `isRefundable == true`) และ `.http:152-158` (Somchai เกม 1 `isRefundable == false`).
+`.http:144-148` (Malee หลังซื้อ ต้องมีเกม 5, `isRefundable == true`) และ `.http:161-167` (Somchai เกม 1 `isRefundable == false`).
 
 1. Route: `GameListController.cs:14` `[HttpGet("customers/{customerId}/game-list")]`
 2. Controller `GetGameList` (`:15-18`) -> `gameListService.GetGameListAsync(customerId)`
@@ -290,7 +294,7 @@ Content-Type: application/json
 
 ### 3.3 UC-04 Play: `POST /api/customers/{customerId}/game-list/{gameId}:play`
 
-`.http:142-150` ส่ง `{ "minutes": 30 }` -> 200, `playtimeMinutes == 30`, `isRefundable == true`. `.http:160-166` เล่นเกมที่ไม่ได้เป็นเจ้าของ -> 404.
+`.http:151-159` ส่ง `{ "minutes": 30 }` -> 200, `playtimeMinutes == 30`, `isRefundable == true`. `.http:169-175` เล่นเกมที่ไม่ได้เป็นเจ้าของ -> 404.
 
 1. Route: `GameListController.cs:21` -> `PlayGame` (`:22-25`) -> `gameListService.PlayAsync`
 2. `GameListService.PlayAsync` (`:42-70`):
@@ -304,7 +308,7 @@ Content-Type: application/json
 
 ### 3.4 UC-11 เพิ่มเกม: `POST /api/sellers/{sellerId}/games`
 
-Request ใน `.http:229-237` (Copper Kettle Games = seller 2 เพิ่ม "Tinker Teapot Tales" genre Puzzle(4) + 6):
+Request ใน `.http:238-246` (Copper Kettle Games = seller 2 เพิ่ม "Tinker Teapot Tales" genre Puzzle(4) + 6):
 ```http
 POST http://localhost:5080/api/sellers/2/games
 Content-Type: application/json
@@ -314,26 +318,26 @@ Content-Type: application/json
 
 1. **Routing**: `[HttpPost("sellers/{sellerId}/games")]` (`SellerGamesController.cs:20`) + `[Route("api")]` (`:9`). `sellerId` จาก URL, `request` (`SaveGameRequest`, `SellerDtos.cs:10-15`) จาก JSON body
 2. **Controller** `AddGame` (`:21-26`): เรียก `sellerGameService.AddGameAsync(sellerId, request)` (`:23`) แล้ว `Created("/api/sellers/{sellerId}/games", game)` (`:25`) = 201 (ไม่มี endpoint "ดูเกมเดียว" จึงชี้ Location ไปที่ list)
-3. **Service** `SellerGameService.AddGameAsync` (`SellerGameService.cs:35-63`):
+3. **Service** `SellerGameService.AddGameAsync` (`SellerGameService.cs:30-58`):
 
 | ขั้น | บรรทัด | ทำอะไร | ตาราง | error |
 |---|---|---|---|---|
-| หา seller | `:37` -> `:121-128` | `Sellers.AnyAsync` | `sellers` (อ่าน) | 404 |
-| validate | `:38` -> `:140-185` | ชื่อ/ราคา/genre | `genres` (อ่านเช็ก id) | 400 |
-| เวลา | `:40-42` | `TimeProvider` + ตัดเป็น µs | - | - |
-| สร้าง `Game` | `:44-53` | `Status = Draft` เสมอ, `Title` ตัดช่องว่าง | - | - |
-| เพิ่ม `GameGenre` | `:54-57` | หนึ่งแถวต่อ genre | - | - |
-| บันทึก | `:59-61` | `Add` + `SaveChangesAsync` **ครั้งเดียว** เขียน game และ game_genres พร้อมกัน (EF ใส่ `game_id` ให้เอง) | `games`, `game_genres` (เขียน) | - |
-| ตอบ | `:62` -> `:202-207` | `ToDto` แมปด้วยมือ (genreIds เรียงตาม id) | - | - |
+| หา seller | `:32` -> `:121-128` | `Sellers.AnyAsync` | `sellers` (อ่าน) | 404 |
+| validate | `:33` -> `SellerGameValidation.cs:21-66` | ชื่อ/ราคา/genre | `genres` (อ่านเช็ก id) | 400 |
+| เวลา | `:35-37` | `TimeProvider` + ตัดเป็น µs | - | - |
+| สร้าง `Game` | `:39-48` | `Status = Draft` เสมอ, `Title` ตัดช่องว่าง | - | - |
+| เพิ่ม `GameGenre` | `:49-52` | หนึ่งแถวต่อ genre | - | - |
+| บันทึก | `:54-56` | `Add` + `SaveChangesAsync` **ครั้งเดียว** เขียน game และ game_genres พร้อมกัน (EF ใส่ `game_id` ให้เอง) | `games`, `game_genres` (เขียน) | - |
+| ตอบ | `:57` -> `:139-145` | `ToDto` แมปด้วยมือ (genreIds เรียงตาม id) | - | - |
 
 4. **Response** 201 + `SellerGameDto` (`SellerDtos.cs:18-26`): `id`, `title`, `description`, `price` (99.00), `status` = `"Draft"`, `releaseDate`, `genreIds` [4, 6], `createdAt`
-5. **ผลต่อลูกค้า**: เกมเป็น Draft จึงยังไม่อยู่ใน `GET /api/games` (`.http:239-244` ค้น "teapot" ได้ array ว่าง). หลัง `:publish` (`.http:246-250`) ถึงจะค้นเจอ (`.http:252-258`)
+5. **ผลต่อลูกค้า**: เกมเป็น Draft จึงยังไม่อยู่ใน `GET /api/games` (`.http:248-253` ค้น "teapot" ได้ array ว่าง). หลัง `:publish` (`.http:255-259`) ถึงจะค้นเจอ (`.http:261-267`)
 
-**ทางที่ล้มเหลว** (มีใน `.http`): ราคา 0 -> 400 (`:338-344`); seller 999 -> 404 (`:346-352`); genreIds ว่าง -> **201 ได้** (`:314-321`) แต่ publish ไม่ได้ 422 (`:323-326`); publish เกมของ seller อื่น (เกม 1) -> 404 (`:328-331`, D10); unlist เกม Draft -> 422 (`:333-336`)
+**ทางที่ล้มเหลว** (มีใน `.http`): ราคา 0 -> 400 (`:356-362`); seller 999 -> 404 (`:364-370`); genreIds ว่าง -> **201 ได้** (`:332-339`) แต่ publish ไม่ได้ 422 (`:341-344`); publish เกมของ seller อื่น (เกม 1) -> 404 (`:346-349`, D10); unlist เกม Draft -> 422 (`:351-354`)
 
 (ข้อสังเกตตัวเลข: `price` ที่ตอบกลับ POST/PUT เป็นค่าที่ส่งมา ไม่ใช่ค่าที่อ่านจาก DB ดูหัวข้อ 2.9)
 
-### 3.5 UC-06 interests และ recommended games (S4): `.http:354-438`
+### 3.5 UC-06 interests และ recommended games (S4): `.http:372-456`
 
 - E05 `PUT /api/customers/{customerId}/interests` body `{ "genreIds": [4, 6] }`: `CustomersController.cs:24` (`SetInterests` `:25-28`) -> `InterestService.SetInterestsAsync` (`InterestService.cs:14-50`) -> `customer_interests` (ลบ/เพิ่ม) -> 200 list ของ genre
 - E06 `GET /api/customers/{customerId}/recommended-games`: `CustomersController.cs:31` (`GetRecommendedGames` `:32-35`) -> `RecommendationService.GetRecommendedGamesAsync` (`RecommendationService.cs:23-75`) -> อ่าน `customers`, `customer_interests`, `games` + `game_genres` + `sellers` + `genres`, `game_list_entries` (กรองเกมที่เป็นเจ้าของ), `order_items` (นับ `UnitsSold`) ไม่เขียนอะไร -> 200 array ของ `GameSummaryDto` ไม่เกิน 10 เกม
@@ -341,7 +345,7 @@ Content-Type: application/json
 
 ### 3.6 UC-05 Refund: `POST /api/customers/{customerId}/game-list/{gameId}:refund`
 
-Request ใน `.http:445-454` (Malee id 2 ขอคืนเกม 5 ที่ซื้อมา 890.00 เล่นไป 30 นาที ยอดก่อนคืน 61.00):
+Request ใน `.http:463-472` (Malee id 2 ขอคืนเกม 5 ที่ซื้อมา 890.00 เล่นไป 30 นาที ยอดก่อนคืน 61.00):
 ```http
 POST http://localhost:5080/api/customers/2/game-list/5:refund
 Content-Type: application/json
@@ -387,7 +391,7 @@ Content-Type: application/json
 
 **ทางปฏิเสธ (Rejected)** `RefundService.cs:58-67` เมื่อ `RefundRule.Check` ไม่ผ่าน:
 - ตั้ง `Status = Rejected`, `DecisionNote` = เหตุผลของกฎ, `Add` + `SaveChangesAsync` + **`CommitAsync`** (บันทึกแถว Rejected จริง, D6) แล้วค่อย `throw ApiException.BusinessRule("Refund rejected: ...")` -> 422. เงินและ Game List ไม่เปลี่ยน ไม่เรียก bank
-- ตัวอย่าง: Somchai เกม 1 ซื้อ 10 พ.ย. (`.http:479-486`) -> 422 `Refund rejected: Bought 23 days ago (limit 14 days)`; เกม 3 เล่นครบ 120 นาที (`.http:506-513`) -> `Refund rejected: Played 120 minutes (must be < 120)`
+- ตัวอย่าง: Somchai เกม 1 ซื้อ 10 พ.ย. (`.http:497-504`) -> 422 `Refund rejected: Bought 23 days ago (limit 14 days)`; เกม 3 เล่นครบ 120 นาที (`.http:524-531`) -> `Refund rejected: Played 120 minutes (must be < 120)`
 - เหตุที่ commit ก่อน throw: ถ้า throw ทั้งที่ transaction ยังเปิด `await using` จะ rollback ทำให้แถว Rejected หายไป
 
 **ทาง frozen (rollback)** `RefundService.cs:117-125`: ผ่านกฎแล้วแต่ `CreditAsync` คืน `AccountFrozen` -> `RollbackAsync` ยกเลิกทั้งแถว Approved ที่เพิ่ง insert (`:111-115`) -> 422 `Bank account is frozen`. ผลคือไม่มีแถวใน `refund_requests`, เกมยังอยู่ใน Game List, ไม่มีเงินขยับ (เทสต์ `Refund_to_a_frozen_account_returns_422_and_saves_nothing`, `RefundApiTests.cs:138`)
@@ -398,12 +402,12 @@ Content-Type: application/json
 
 | กรณี | `.http` | ผล |
 |---|---|---|
-| refund ซ้ำเกมเดิม | `:463-469` | 404 `Game 5 is not in your Game List` (D5) ไม่คืนเงินซ้ำ |
-| reason ยาวเกิน 500 ตัว | `:515-522` | 400 |
-| ลูกค้าไม่มีอยู่จริง (999) | `:524-530` | 404 |
-| เกมที่ถูก unlist แล้ว แต่ยังเข้าเงื่อนไข | `:552-560` | 200 คืน 99.00 (ราคาที่จ่าย) |
+| refund ซ้ำเกมเดิม | `:481-487` | 404 `Game 5 is not in your Game List` (D5) ไม่คืนเงินซ้ำ |
+| reason ยาวเกิน 500 ตัว | `:533-540` | 400 |
+| ลูกค้าไม่มีอยู่จริง (999) | `:542-548` | 404 |
+| เกมที่ถูก unlist แล้ว แต่ยังเข้าเงื่อนไข | `:570-578` | 200 คืน 99.00 (ราคาที่จ่าย) |
 
-**ผลที่ต่อเนื่อง**: ดูบัญชีหลังคืน (`.http:456-461`) เห็นรายการ Credit `REFUND-n` ยอด 951.00; Game List ไม่มีเกม 5 แล้ว (`:471-477`); E12 `GET customers/2/refund-requests` (`:532-540`) เห็น Approved 1 รายการ playtime 30 และ Somchai เห็น Rejected 2 รายการ ใหม่ก่อน (`:542-550`); ยอดขายของ seller (E18) เห็น `unitsRefunded = 1` รายได้สุทธิ 0 (`:562-569`) เพราะ `SellerSalesService` ไม่นับรายการที่มี `refunded_at`
+**ผลที่ต่อเนื่อง**: ดูบัญชีหลังคืน (`.http:474-479`) เห็นรายการ Credit `REFUND-n` ยอด 951.00; Game List ไม่มีเกม 5 แล้ว (`:471-477`); E12 `GET customers/2/refund-requests` (`:532-540`) เห็น Approved 1 รายการ playtime 30 และ Somchai เห็น Rejected 2 รายการ ใหม่ก่อน (`:542-550`); ยอดขายของ seller (E18) เห็น `unitsRefunded = 1` รายได้สุทธิ 0 (`:562-569`) เพราะ `SellerSalesService` ไม่นับรายการที่มี `refunded_at`
 
 **การกันชนกันของ play/refund (race)**: เทสต์ `RefundConcurrencyTests.cs:34-68`. ถ้า refund ได้ล็อกก่อน -> play ต้องรอ แล้ว UPDATE ได้ 0 แถว -> 404 (`GameListService.cs:57-60`) เงินคืน 150.00 ครั้งเดียว. ถ้า play (ถึง 130 นาที) เสร็จก่อน -> refund เห็น playtime 130 -> Rejected 422 ไม่มีเงินขยับ. ไม่มีทางที่เล่นเกิน 120 แล้วยังได้เงิน. refund 2 request พร้อมกัน (`RefundConcurrencyTests.cs:10-31`): อันที่ 2 รอล็อกแล้วไม่พบแถว (ถูกลบ) -> 404; ตาข่ายชั้นสุดท้ายคือ `refunded_at IS NULL` ที่ `:128-135`
 
@@ -420,16 +424,16 @@ Content-Type: application/json
 ### 4.1 `numeric(12,2)` ไม่ใช้ PostgreSQL `money` (D3)
 เงินทุกคอลัมน์เป็น `numeric(12,2)` และ `decimal` ใน C# (สกุลเงิน THB). ไม่ใช้ `money` เพราะผลขึ้นกับ `lc_monetary` ของ server;
 ไม่ใช้ `float/double` เพราะทศนิยมเพี้ยน. ใช้ชนิดเดียวทั้งระบบ ไม่ต้องกังวลว่าค่าใหญ่ไม่พอเวลาคัดลอก `price` ไป `unit_price`/`total_amount`.
-API ปฏิเสธจำนวนเงินที่มีทศนิยมเกิน 2 ตำแหน่ง (`BankDemoService.cs:32-35`, 400). ข้อความ error ใช้ `CultureInfo.InvariantCulture` เพื่อให้เป็น `1748.00` เสมอไม่ว่า server ตั้งภาษาอะไร (`PurchaseService.cs:161-163`).
+API ปฏิเสธจำนวนเงินที่มีทศนิยมเกิน 2 ตำแหน่ง (`BankDemoService.cs:34-37`, 400) และเกิน 1,000,000.00 ต่อครั้งก็ปฏิเสธ 400 `amount must not be greater than 1000000.00` (D21, `MaxDeposit` `:17`, เช็กที่ `:38-41`) เพราะ `numeric(12,2)` รับได้สูงสุด 9,999,999,999.99 และยอดสะสมที่ล้นจะกลายเป็น 500. ข้อความ error ใช้ `CultureInfo.InvariantCulture` เพื่อให้เป็น `1748.00` เสมอไม่ว่า server ตั้งภาษาอะไร (`PurchaseService.cs:161-163`).
 
 ### 4.2 `timestamptz`, UTC และ `TimeProvider`
 เวลาทุกคอลัมน์เป็น `timestamptz` และ C# เป็น `DateTime` แบบ UTC (Npgsql รับเฉพาะ `Kind=Utc`). "ตอนนี้" ไม่เรียก `DateTime.UtcNow` ตรง ๆ แต่ขอจาก `TimeProvider` ที่ inject เข้ามา
-(`Program.cs:31`; ใช้ที่ `PurchaseService.cs:34`, `GameListService.cs:32`, `SellerGameService.cs:40`, `SimulatedBankService.cs:112`) เพื่อให้เทสต์ใช้นาฬิกาปลอมจำลอง "ผ่านไป 14 วัน" ได้.
+(`Program.cs:31`; ใช้ที่ `PurchaseService.cs:34`, `GameListService.cs:32`, `SellerGameService.cs:35`, `SimulatedBankService.cs:112`) เพื่อให้เทสต์ใช้นาฬิกาปลอมจำลอง "ผ่านไป 14 วัน" ได้.
 seed ใช้เวลาคงที่ (`SeedData.cs:10-11`).
 
 ### 4.3 ทำไม Bank ต้องให้ผู้เรียกเปิด transaction (`EnsureCallerTransaction`)
 ถ้าธนาคารเปิด transaction เอง UPDATE จะ commit ไปแล้วและ rollback พร้อม order ไม่ได้ ทำให้ "เงินหายแต่ไม่ได้เกม" ได้.
-จึงให้ `PurchaseService` (และ `BankDemoService.cs:38`) เป็นเจ้าของ transaction แล้ว `EnsureCallerTransaction` (`SimulatedBankService.cs:82-88`) throw `InvalidOperationException` ถ้าลืม
+จึงให้ `PurchaseService` (และ `BankDemoService.cs:44`) เป็นเจ้าของ transaction แล้ว `EnsureCallerTransaction` (`SimulatedBankService.cs:82-88`) throw `InvalidOperationException` ถ้าลืม
 (เป็นข้อผิดพลาดของโปรแกรมเมอร์ ไม่ใช่ error ของผู้ใช้ จึงไม่ใช้ `ApiException`). `AddTransactionAsync` เรียก `SaveChangesAsync` ซึ่งเข้าร่วม transaction เดิม
 (คอมเมนต์ `:102-103` เตือนว่ามันเซฟ change ที่ค้างอยู่ของผู้เรียกด้วย เพราะ DbContext ตัวเดียวกัน).
 
@@ -500,7 +504,7 @@ Service โยน `ApiException.NotFound("...")` เป็นต้น -> middle
 1. แก้ที่เดียวใน `Services/RefundRule.cs`: `RefundWindowDays = 14` (`:14`) หรือ `PlaytimeLimitMinutes = 120` (`:17`)
    ข้อความ error (`:29`, `:33`) ใช้ค่าคงที่ จึงเปลี่ยนตามเอง
 2. อัปเดต `RefundRuleTests.cs` (ขอบเขตผูกกับค่าเดิม เช่น `Bought.AddDays(14)`), เทสต์ใน `GameListApiTests.cs` (เช่นเทสต์ 120 นาที `:101`) และ `RefundApiTests.cs` (เทสต์ที่เล่น 120 นาที `:86`, เกิน 14 วัน `:116`)
-3. ข้อสังเกตเมื่อเปลี่ยนเลขวัน: seed ของ Somchai (ซื้อ 10 พ.ย. 2026) คือเดโม "เกิน 14 วัน" (`.http:152`, `SeedData.cs:116-120`); ถ้าเพิ่มวันมาก ๆ เดโมนี้จะกลายเป็นคืนได้ และคอมเมนต์ใน `.http` จะผิด
+3. ข้อสังเกตเมื่อเปลี่ยนเลขวัน: seed ของ Somchai (ซื้อ 10 พ.ย. 2026) คือเดโม "เกิน 14 วัน" (`.http:161`, `SeedData.cs:116-120`); ถ้าเพิ่มวันมาก ๆ เดโมนี้จะกลายเป็นคืนได้ และคอมเมนต์ใน `.http` จะผิด
 4. แก้ `docs/design/use-cases.md` (UC-05) และ `CLAUDE.md`/สไลด์ที่เขียนว่า "14 วัน, 120 นาที" ผ่านทีม (D-ที่เกี่ยวข้อง)
 5. เพราะ `GameListService.ToDto` (`:85`) และ `RefundService.RefundAsync` (`:57`) ใช้ `RefundRule` ตัวเดียวกัน `isRefundable` และการ refund จริงจะเปลี่ยนพร้อมกัน. ข้อความใน `DecisionNote` ของการอนุมัติ (`RefundService.cs:112-113`) ก็อ้างค่าคงที่ ไม่ต้องแก้
 6. ถ้าจะเปลี่ยน**ผลของการ refund** (เช่น คืนเงินไม่เต็มจำนวน): แก้ที่ `ApproveAsync` (`RefundService.cs:105-108` ตัวแปร `amount`) แล้วทบทวน `SellerSalesService` (รายได้นับ `unit_price` เต็มของรายการที่ไม่ถูก refund)

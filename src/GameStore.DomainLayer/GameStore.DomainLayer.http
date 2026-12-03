@@ -108,6 +108,15 @@ Content-Type: application/json
 
 ?? status == 400
 
+### E20 (T1) เติมเงิน 2000000 เกินวงเงินต่อครั้ง 1000000.00 → ไม่เปลี่ยนยอด คาดหวัง 400
+POST {{GameStore.DomainLayer_HostAddress}}/api/bank/accounts/234-5-67890-1:deposit
+Content-Type: application/json
+
+{ "amount": 2000000 }
+
+?? status == 400
+?? js response.parsedBody.detail == amount must not be greater than 1000000.00
+
 ### E20 เติมเงินเข้าบัญชีที่ถูกอายัด (345-6-78901-2 ของ Preecha) → คาดหวัง 422
 POST {{GameStore.DomainLayer_HostAddress}}/api/bank/accounts/345-6-78901-2:deposit
 Content-Type: application/json
@@ -282,6 +291,15 @@ Accept: application/json
 
 ?? status == 200
 ?? js response.parsedBody.flatMap(o => o.items).find(i => i.title == "Tinker Teapot Tales").unitPrice == 99
+
+### UC-12 (T5) Seller 2 แก้ไขเกมที่ OnSale โดย genreIds ว่าง → ต้องมีอย่างน้อย 1 แนว คาดหวัง 400
+PUT {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/games/{{addGame.id}}
+Content-Type: application/json
+
+{ "title": "Tinker Teapot Tales", "description": "Cozy puzzle adventure", "price": 79.00, "releaseDate": "2026-12-03", "genreIds": [] }
+
+?? status == 400
+?? js response.parsedBody.detail == An on-sale game needs at least one genre
 
 ### UC-12 Seller 2 unlist เกมใหม่ (OnSale → Unlisted) → คาดหวัง 200
 POST {{GameStore.DomainLayer_HostAddress}}/api/sellers/2/games/{{addGame.id}}:unlist

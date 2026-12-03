@@ -68,7 +68,7 @@ Domain Layer (ASP.NET Core Web API, .NET 10) · Data Access Layer (EF Core 10) �
 
 **Next phase (ยังไม่ทำ):** UC-20 Register/login (JWT), UC-21 Wishlist, UC-22 Review, UC-23 Admin อนุมัติเกม, UC-24 ส่วนลด, และ Presentation Layer (UI)
 
-ทีมเป็นเจ้าของ design: AI เสนอ ทีมอนุมัติ (D1-D20 อนุมัติเมื่อ 3 ธ.ค. 2026)
+ทีมเป็นเจ้าของ design: AI เสนอ ทีมอนุมัติ (D1-D22 อนุมัติเมื่อ 3 ธ.ค. 2026)
 
 ---
 
@@ -422,14 +422,14 @@ Error ทุกตัวเป็น **ProblemDetails**: 400 input ผิด · 
 <!-- _class: small -->
 # 17. Testing
 
-**xUnit: 82 tests** (`tests/GameStore.Tests`) รันบน DB แยก `gamestore_test` (drop + migrate ใหม่ทุกครั้งที่รัน)
+**xUnit: 86 tests** (`tests/GameStore.Tests`) รันบน DB แยก `gamestore_test` (drop + migrate ใหม่ทุกครั้งที่รัน)
 
 - **Business rule:** `RefundRuleTests` ทดสอบ **ขอบเขต** ของกฎ refund (วันที่ 14 / นาทีที่ 120 / 119 vs 120)
 - **API tests:** Browse, Purchase, GameList, SellerGames, SellerSales, Recommendation, Refund
 - **Rollback:** `RollbackAfterDebitTests` ใช้ bank ปลอมที่บังคับให้ชน unique หลัง debit → ต้องไม่มี order และเงินไม่หาย
 - **Concurrency:** ซื้อซ้ำพร้อมกัน (double click) → ได้ 201 เพียงหนึ่งเดียว; `RefundConcurrencyTests` refund พร้อมกัน → เงินคืนครั้งเดียว (ใช้ `FOR UPDATE` lock)
 
-**`.http` demo: 71 requests** รันด้วย httpyac บน DB ที่เพิ่ง migrate ใหม่ ผ่านครบ 71/71
+**`.http` demo: 73 requests** รันด้วย httpyac บน DB ที่เพิ่ง migrate ใหม่ ผ่านครบ 73/73
 
 ```
 npx -y httpyac@6.16.7 send src/GameStore.DomainLayer/GameStore.DomainLayer.http --all
@@ -450,8 +450,8 @@ npx -y httpyac@6.16.7 send src/GameStore.DomainLayer/GameStore.DomainLayer.http 
 |---|---|---|
 | Plan, Phase 0 | แผนโครงการและ prompt, setup repo, agent files, เวอร์ชันแพ็กเกจ (lead) | ทีมอ่านก่อนใช้; เวอร์ชันอ่านจาก NuGet/npm registry ไม่เดา |
 | Phase 1 | background study Steam vs GOG (researcher) | ทุก claim มี reference; ที่ยืนยันไม่ได้ ระบุ unverified |
-| Phase 2 | use case, ERD, data dictionary, state, REST API, D1-D20 (architect) | วาดภาพแล้วตรวจเป็นรูป; **ทีมอนุมัติ ("approve all")** ก่อนเขียนโค้ด |
-| S0-S5 | โค้ด DAL + Domain (data-engineer, backend-engineer), tests + `.http` (qa-engineer) | build 0 warnings, `dotnet test` 82/82, httpyac 71/71, **reviewer** ตรวจทุก slice |
+| Phase 2 | use case, ERD, data dictionary, state, REST API, D1-D22 (architect) | วาดภาพแล้วตรวจเป็นรูป; **ทีมอนุมัติ ("approve all")** ก่อนเขียนโค้ด |
+| S0-S5 | โค้ด DAL + Domain (data-engineer, backend-engineer), tests + `.http` (qa-engineer) | build 0 warnings, `dotnet test` 86/86, httpyac 73/73, **reviewer** ตรวจทุก slice |
 | ตลอดโครงการ | code-walkthrough, slides (presenter) | เทียบกับโค้ดจริง |
 
 **ปัญหาที่เจอและแก้**
@@ -477,9 +477,9 @@ npx -y httpyac@6.16.7 send src/GameStore.DomainLayer/GameStore.DomainLayer.http 
 - เงินคืนเข้าบัญชีเดิมเท่านั้น ไม่มี wallet; ไม่มี wishlist / review
 - Recommendation เป็นกฎง่ายๆ (genre ตรงความสนใจ) ไม่ใช่ ML
 
-**ประเด็นที่รอทีมตัดสิน** (บันทึกใน `docs/progress.md`)
-- T1 เติมเงิน (E20) ไม่มีเพดาน: จำนวนใหญ่เกิน `numeric(12,2)` จะได้ 500
-- T4/T5, แถว 400 ใหม่ของ E05/E11 ที่ `rest-api.md` ยังไม่มี
+**ทีมตัดสินแล้วหลังรีวิว** (บันทึกใน `docs/design/decisions.md`)
+- D21: เติมเงิน (E20) เกิน 1,000,000.00 ต่อครั้ง = 400 (กัน `numeric(12,2)` overflow ที่เคยเป็น 500)
+- D22: แก้เกม OnSale (E15) โดยไม่เหลือ genre = 400; เพิ่ม 400 ของ E11 (reason > 500 ตัว) ใน `rest-api.md` แล้ว
 
 **Next phase:** UC-20 Register/login (JWT), UC-21 Wishlist, UC-22 Review, UC-23 Admin approve, UC-24 Discount, Presentation Layer, ธนาคารจริง/แยก service, ภาพ C4 จาก Structurizr
 

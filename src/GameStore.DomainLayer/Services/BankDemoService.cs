@@ -13,6 +13,8 @@ namespace GameStore.DomainLayer.Services;
 public class BankDemoService(GameStoreDbContext db, IBankService bank)
 {
     private const string DepositReference = "DEPOSIT";
+    // balance is numeric(12,2): an unlimited deposit could overflow it and become a 500, so cap it as 400 input.
+    public const decimal MaxDeposit = 1_000_000.00m;
 
     /// <summary>Balance and the 10 latest transactions of an account (E19).</summary>
     public async Task<BankAccountDto> GetAccountAsync(string accountNo)
@@ -32,6 +34,10 @@ public class BankDemoService(GameStoreDbContext db, IBankService bank)
         if (decimal.Round(request.Amount, 2) != request.Amount)
         {
             throw ApiException.BadRequest("amount must have at most 2 decimal places");
+        }
+        if (request.Amount > MaxDeposit)
+        {
+            throw ApiException.BadRequest("amount must not be greater than 1000000.00");
         }
 
         // The bank never opens its own transaction; the credit and its bank_transactions row commit together here.

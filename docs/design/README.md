@@ -1,7 +1,7 @@
-<!-- Design (Phase 2): index of the design documents with short Thai explanations. PROPOSED BY AI, waiting for team approval. -->
+<!-- Design (Phase 2): index of the design documents with short Thai explanations. Proposed by AI, approved by team 3 Dec 2026; changes need the team's OK through the lead. -->
 # GameStore Design (Group 4, Problem B: Online Game Store)
 
-> **สถานะ: ข้อเสนอจาก AI รอทีมอนุมัติ** ทีมเป็นเจ้าของ design (กติกา AI ของวิชา) ทุกจุดที่ต้องตัดสินใจอยู่ใน `decisions.md` (D1–D20)
+> **สถานะ: ทีมอนุมัติแล้ว (3 Dec 2026)** ทีมเป็นเจ้าของ design (กติกา AI ของวิชา) การแก้ไขหลังจากนี้ต้องให้ทีมตกลงผ่าน lead. ทุกจุดที่ต้องตัดสินใจอยู่ใน `decisions.md` (D1–D22 ทีมอนุมัติแล้วทั้งหมด รวม D21–D22 เมื่อ 3 Dec 2026)
 
 ## 1. ไฟล์ในโฟลเดอร์นี้
 
@@ -15,7 +15,7 @@
 | `data-dictionary.md` | ความหมายและตัวอย่างของทุกคอลัมน์ เน้นจุดที่เข้าใจผิดได้ | อ่านตรง |
 | `state-diagrams.md` | state diagram ของ games.status, owned game, refund_requests.status, bank is_frozen | Mermaid |
 | `rest-api.md` | 20 endpoints: ตาราง + DTO + controller signature สไตล์อาจารย์ | อ่านตรง |
-| `decisions.md` | การตัดสินใจ D1–D20 พร้อมทางเลือกและเหตุผล | อ่านตรง |
+| `decisions.md` | การตัดสินใจ D1–D22 พร้อมทางเลือกและเหตุผล | อ่านตรง |
 
 ## 2. C4: กล่องแต่ละกล่องคืออะไร
 
@@ -51,4 +51,4 @@
 ## 4. ตัวเลขสรุป
 - Use cases: Kite 2, Sea 10 ในเฟสนี้ (Must 3, Should 5, Could 2) + Next phase 5
 - ตาราง 12 (เพดาน ~12), endpoints 20 (เพดาน ~25)
-- ความต่างจาก starting design (PROMPT.md §8): D3 (เงิน numeric(12,2) ทุกที่), D7 (playtime snapshot), D12 (publish ต้องมี genre), D16 (price > 0), D17 (เพิ่ม E12)
+- ความต่างจาก starting design (PROMPT.md §8): D3 (เงิน numeric(12,2) ทุกที่), D7 (playtime snapshot), D12 (publish ต้องมี genre), D16 (price > 0), D17 (เพิ่ม E12). หลังอนุมัติ: D21 (deposit ≤ 1,000,000.00), D22 (เกม OnSale แก้ให้ไม่มี genre ไม่ได้)

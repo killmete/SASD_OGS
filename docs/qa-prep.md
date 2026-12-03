@@ -68,7 +68,7 @@ D8: genre เป็นข้อมูลอ้างอิงชุดเล็�
 `PurchaseService.BuyGamesAsync` (`PurchaseService.cs:17-87`) validate ก่อน (400/404/422/409) แล้วเปิด transaction (`:39`): insert order -> debit `ORDER-{id}` -> insert order_items + game_list_entries -> commit (`:84`). ถ้าขั้นใดล้มเหลว `RollbackAsync` (`:50`, `:74`) ยกเลิกทั้งหมด เงินจึงไม่หายโดยไม่ได้เกม (D4). ราคามาจาก DB ไม่ใช่จาก request (`:33`). ตารางที่แตะอยู่ใน WT 3.1. เทสต์: `PurchaseApiTests.cs`, `RollbackAfterDebitTests.cs`.
 
 **18. ถ้ากดซื้อซ้ำสองครั้ง (double-click) เกิดอะไรขึ้น?**
-ได้ 1 order, 1 debit, 1 game list entry; request ที่สองได้ 409. เหตุผล: ทั้งคู่ผ่านการเช็ก "มีเกมหรือยัง" (`:30`) แต่ตอน insert `game_list_entries` ตัวที่สองชน unique index `(customer_id, game_id)` (`GameStoreDbContext.cs:175`) -> Npgsql โยน `23505` ถูกจับที่ `PurchaseService.cs:70` -> `RollbackAsync` ยกเลิก debit ของตัวที่สองด้วย -> 409. พิสูจน์ด้วยเทสต์ `Double_click_purchase_creates_one_order_one_debit_and_one_game_list_entry` (`PurchaseApiTests.cs:216`) ที่ยิง 2 request พร้อมกัน. ข้อสังเกตที่ทีมรู้: ถ้าเงินพอแค่ชุดเดียว ตัวที่สองอาจได้ 422 (เงินไม่พอ) แทน 409 แต่เงินปลอดภัยเสมอ (ข้อ T4 ใน `docs/progress.md`).
+ได้ 1 order, 1 debit, 1 game list entry; request ที่สองได้ 409. เหตุผล: ทั้งคู่ผ่านการเช็ก "มีเกมหรือยัง" (`:30`) แต่ตอน insert `game_list_entries` ตัวที่สองชน unique index `(customer_id, game_id)` (`GameStoreDbContext.cs:175`) -> Npgsql โยน `23505` ถูกจับที่ `PurchaseService.cs:70` -> `RollbackAsync` ยกเลิก debit ของตัวที่สองด้วย -> 409. พิสูจน์ด้วยเทสต์ `Double_click_purchase_creates_one_order_one_debit_and_one_game_list_entry` (`PurchaseApiTests.cs:188`) ที่ยิง 2 request พร้อมกัน. ข้อสังเกตที่ทีมรู้: ถ้าเงินพอแค่ชุดเดียว ตัวที่สองอาจได้ 422 (เงินไม่พอ) แทน 409 แต่เงินปลอดภัยเสมอ (ข้อ T4 ใน `docs/progress.md`).
 
 **19. ธนาคารจำลองอย่างไร และถ้าเป็นธนาคารจริงต้องเปลี่ยนอะไร?**
 จำลองด้วย `IBankService` (`DebitAsync`, `CreditAsync`, `GetAccountAsync`) ที่ implement เป็น `SimulatedBankService` บนตาราง `bank_accounts` กับ `bank_transactions` ใน DB เดียวกัน (D2). debit เป็น UPDATE เงื่อนไขเดียว `WHERE balance >= amount AND NOT is_frozen` (`SimulatedBankService.cs:22-24`) จึงไม่มี race ของ "เช็กแล้วหัก". บัญชี frozen จ่ายและรับไม่ได้ (D13).
@@ -82,6 +82,9 @@ input ถูกต้องและ resource มีจริง แต่ผิ
 
 **22. ถ้าซื้อหลายเกมในรอบเดียวและเกมหนึ่งใช้ไม่ได้?**
 ทั้ง order ล้ม ไม่มีอะไรถูกบันทึก (1 checkout = 1 order, D4): ตรวจก่อนเปิด transaction ว่าทุกเกมมีจริง (404) และ OnSale (422) (`PurchaseService.cs:90-109`) และไม่ซ้ำกับที่มี (409, `:112-119`).
+
+**22a. ทำไมเติมเงินต้องมีเพดาน 1,000,000.00 ต่อครั้ง (D21)?**
+คอลัมน์เงินเป็น `numeric(12,2)` รับได้สูงสุด 9,999,999,999.99; ถ้าไม่จำกัด ผู้เรียกส่ง `amount` ใหญ่มากแล้วยอดบัญชีล้น ทำให้ฐานข้อมูล error และผู้ใช้ได้ 500 แทนที่จะเป็นข้อผิดพลาดของ input. จึงเช็กที่ `BankDemoService.cs:38-41` (`MaxDeposit` `:17`): เกินเพดาน = 400 `amount must not be greater than 1000000.00`, เท่ากับ 1,000,000.00 พอดียังผ่าน. เป็น endpoint สำหรับเดโมเท่านั้น (ธนาคารจริงมีวงเงินของตัวเอง). เทสต์ `BankDepositApiTests.cs:53` และ `:71`, `.http:111-119`. WT 2.4, 4.1, `docs/design/decisions.md` D21.
 
 ---
 
@@ -97,10 +100,10 @@ Steam-style: ซื้อมาไม่เกิน 14 วัน **และ** 
 `SELECT ... FOR UPDATE` (`RefundService.cs:37-40`) ล็อกแถว `game_list_entries` จน commit. `:play` ที่ทำ `UPDATE playtime_minutes = playtime_minutes + @m` (`GameListService.cs:54-56`) ต้องรอ. ผลคือเล่นเกิน 120 แล้วยังได้เงินคืนไม่ได้: ถ้า refund ได้ล็อกก่อน -> play หลังนั้น UPDATE ได้ 0 แถว -> 404; ถ้า play เสร็จก่อน (ถึง 130) -> refund เห็น 130 -> Rejected 422. เทสต์ `RefundConcurrencyTests.cs:34-68`. ตั้งใจใช้ SQL ตรง (`FromSql`) ไม่ต่อ LINQ เพื่อให้ `FOR UPDATE` ถูกส่งตามที่เขียน (`:34-36`). `FromSql` ใช้ interpolated string ที่ EF แปลงเป็น parameter จึงไม่เสี่ยง SQL injection. ข้อควรรู้: PostgreSQL default เป็น READ COMMITTED ซึ่งเราไม่ได้เปลี่ยน.
 
 **26. ถ้ากด refund ซ้ำสองครั้ง?**
-ครั้งที่ 2 ได้ 404 `Game N is not in your Game List` และไม่คืนเงินซ้ำ (D5: เกมถูกลบออกจาก Game List ตอนอนุมัติ). ถ้ายิงพร้อมกัน: ตัวที่สองรอล็อก แล้วไม่พบแถวที่ถูกลบ -> 404 (`:42-47`) และมีตาข่ายอีกชั้น `UPDATE order_items SET refunded_at ... WHERE refunded_at IS NULL` ได้ 0 แถว -> rollback (`:128-135`). เทสต์ `RefundConcurrencyTests.cs:10-31`: 200 หนึ่ง 404 หนึ่ง เครดิตครั้งเดียว. `.http:463-469`.
+ครั้งที่ 2 ได้ 404 `Game N is not in your Game List` และไม่คืนเงินซ้ำ (D5: เกมถูกลบออกจาก Game List ตอนอนุมัติ). ถ้ายิงพร้อมกัน: ตัวที่สองรอล็อก แล้วไม่พบแถวที่ถูกลบ -> 404 (`:42-47`) และมีตาข่ายอีกชั้น `UPDATE order_items SET refunded_at ... WHERE refunded_at IS NULL` ได้ 0 แถว -> rollback (`:128-135`). เทสต์ `RefundConcurrencyTests.cs:10-31`: 200 หนึ่ง 404 หนึ่ง เครดิตครั้งเดียว. `.http:481-487`.
 
 **27. คืนเงินเท่าไร ถ้า seller เปลี่ยนราคาหรือเลิกขายเกมไปแล้ว?**
-คืนเท่า `order_items.unit_price` คือราคาที่จ่ายจริง (`RefundService.cs:105-108`) ไม่ใช่ราคาปัจจุบัน (D11). เกม Unlisted ยังคืนได้ถ้าเข้ากฎ เพราะยังอยู่ใน Game List (D12): `.http:552-560` คืน 99.00 ของเกมที่ unlist แล้ว.
+คืนเท่า `order_items.unit_price` คือราคาที่จ่ายจริง (`RefundService.cs:105-108`) ไม่ใช่ราคาปัจจุบัน (D11). เกม Unlisted ยังคืนได้ถ้าเข้ากฎ เพราะยังอยู่ใน Game List (D12): `.http:570-578` คืน 99.00 ของเกมที่ unlist แล้ว.
 
 **28. ทำไมเก็บคำขอที่ถูกปฏิเสธ (Rejected) ด้วย และทำไมเก็บ playtime ไว้ในคำขอ?**
 D6: ใช้เป็นประวัติ/audit และโชว์ใน E12 (`GET customers/{id}/refund-requests`). ไม่มีสถานะ Pending เพราะกฎตัดสินทันที. D7: `refund_requests.playtime_minutes` เป็น snapshot ตอนขอ (`RefundService.cs:54`) เพราะแถว Game List ถูกลบเมื่ออนุมัติ.
@@ -119,13 +122,16 @@ D6: ใช้เป็นประวัติ/audit และโชว์ใน
 ## E. Seller และ Game List
 
 **32. ทำไม seller แก้เกมของ seller อื่นแล้วได้ 404 ไม่ใช่ 403?**
-D10: เราหาเกมด้วย `g.Id == gameId && g.SellerId == sellerId` ใน query เดียว (`SellerGameService.cs:131-137`) เกมของคนอื่นจึงได้ข้อความ 404 เดียวกับเกมที่ไม่มีจริง ไม่รั่วว่า id นั้นมีอยู่. (ยังไม่มี login จึงไม่มี 403; seller id มาจาก URL ตาม D1.) เทสต์ `Another_seller_cannot_publish_unlist_or_edit_a_game_and_gets_404`, `.http:328-331`.
+D10: เราหาเกมด้วย `g.Id == gameId && g.SellerId == sellerId` ใน query เดียว (`SellerGameService.cs:131-137`) เกมของคนอื่นจึงได้ข้อความ 404 เดียวกับเกมที่ไม่มีจริง ไม่รั่วว่า id นั้นมีอยู่. (ยังไม่มี login จึงไม่มี 403; seller id มาจาก URL ตาม D1.) เทสต์ `Another_seller_cannot_publish_unlist_or_edit_a_game_and_gets_404`, `.http:346-349`.
 
 **33. สถานะเกม Draft/OnSale/Unlisted ทำงานอย่างไร?**
-D12: เกมใหม่เป็น Draft เสมอ (`SellerGameService.cs:50`) -> `:publish` เป็น OnSale (ต้องมีอย่างน้อย 1 genre ไม่งั้น 422 `:95-98`) -> `:unlist` เป็น Unlisted (ต้องเป็น OnSale อยู่ `:110-113`) -> publish กลับได้. ลูกค้าเห็นเฉพาะ OnSale ในร้าน (D15) แต่คนที่ซื้อแล้วยังเก็บเกม Unlisted ใน Game List ได้ (`GameListService.cs:24`). ดู state diagram ใน `docs/design/state-diagrams.md`.
+D12: เกมใหม่เป็น Draft เสมอ (`SellerGameService.cs:45`) -> `:publish` เป็น OnSale (ต้องมีอย่างน้อย 1 genre ไม่งั้น 422 `:95-98`) -> `:unlist` เป็น Unlisted (ต้องเป็น OnSale อยู่ `:110-113`) -> publish กลับได้. ลูกค้าเห็นเฉพาะ OnSale ในร้าน (D15) แต่คนที่ซื้อแล้วยังเก็บเกม Unlisted ใน Game List ได้ (`GameListService.cs:24`). ดู state diagram ใน `docs/design/state-diagrams.md`.
+
+**33a. ทำไมแก้เกมที่ OnSale แล้วเอา genre ออกหมดไม่ได้ (D22) และทำไมเป็น 400 ไม่ใช่ 422?**
+กฎเดียวกับ publish (D12): เกมที่ขายอยู่ต้องค้นหาตาม genre และถูกแนะนำตาม interests ได้ ถ้าไม่มี genre เกมจะหลุดจากทั้งสองอย่างโดยเงียบ ๆ. `EditGameAsync` เช็กที่ `SellerGameService.cs:69-72` -> 400 `An on-sale game needs at least one genre`. Draft/Unlisted ไม่มี genre ได้ เพราะยังไม่อยู่ในร้าน. ที่เป็น 400: นี่คือ request ที่ผิดในตัวเอง (body ที่ส่งมาใช้ไม่ได้) ส่วน publish เป็น 422 เพราะ request ถูกแต่สถานะปัจจุบันของเกมไม่ผ่านกฎธุรกิจ. เทสต์ `SellerGenreRuleApiTests.cs:15`, `.http:295-303`. WT 2.9.
 
 **34. ถ้า seller แก้ราคาหลังมีคนซื้อไปแล้ว ประวัติเปลี่ยนไหม?**
-ไม่เปลี่ยน (D11): `order_items.unit_price` เป็นสำเนาราคาที่จ่ายจริง (`PurchaseService.cs:57`). พิสูจน์ใน `.http:269-284` (แก้ 99 -> 79 ประวัติยังเห็น 99) และ `SellerSalesApiTests.cs:19`.
+ไม่เปลี่ยน (D11): `order_items.unit_price` เป็นสำเนาราคาที่จ่ายจริง (`PurchaseService.cs:57`). พิสูจน์ใน `.http:278-293` (แก้ 99 -> 79 ประวัติยังเห็น 99) และ `SellerSalesApiTests.cs:19`.
 
 **35. Game List รู้ได้อย่างไรว่า refund ได้?**
 `GameListService.ToDto` เรียก `RefundRule.Check(...)` (`GameListService.cs:85`) คืน `isRefundable` และ `refundDeadline = addedAt + 14 วัน` (`:91`). เป็นค่าที่ "ณ ตอนที่ดู" ระหว่างนั้นเวลาผ่านไปหรือมีการเล่นเพิ่มได้ ตอน refund จริงจึงตรวจซ้ำอีกครั้งภายใต้ล็อก.
@@ -137,17 +143,17 @@ D12: เกมใหม่เป็น Draft เสมอ (`SellerGameService.cs
 D9: เกม OnSale ที่มี genre ตรง interest อย่างน้อย 1 อัน และลูกค้ายังไม่มี เรียงตาม (1) จำนวน genre ที่ตรงมาก->น้อย (2) ยอดขายที่ไม่ถูก refund มาก->น้อย (3) ชื่อ A->Z (4) id; เอา 10 อันดับแรก. เขียนเป็น C# ธรรมดาเพื่ออธิบายง่าย (`RecommendationService.cs:23-75`). ไม่มี interest = list ว่าง. เทสต์ `RecommendationApiTests.cs`.
 
 **38. รายได้ seller คิดอย่างไร มีการจ่ายเงินให้ seller ไหม?**
-D18: คำนวณอย่างเดียว ไม่มีการจ่ายเงินให้ seller. `revenue` = ผลรวม `unit_price` ของรายการที่ยังไม่ถูก refund (`SellerSalesService.cs:35`). หลัง refund `unitsRefunded` เพิ่ม รายได้ลด (`.http:562-569`).
+D18: คำนวณอย่างเดียว ไม่มีการจ่ายเงินให้ seller. `revenue` = ผลรวม `unit_price` ของรายการที่ยังไม่ถูก refund (`SellerSalesService.cs:35`). หลัง refund `unitsRefunded` เพิ่ม รายได้ลด (`.http:580-587`).
 
 ---
 
 ## F. การทดสอบ
 
 **39. ทดสอบอย่างไร ทั้งที่ไม่มี Docker?**
-ใช้ PostgreSQL ที่ติดตั้งในเครื่อง: `TestDatabase.cs` สร้าง DB แยกชื่อ `gamestore_test` (`:16`) drop แล้ว migrate ใหม่หนึ่งครั้งต่อรอบ (`:58-59`) และยก API ผ่าน `WebApplicationFactory<Program>` (`:33`) ให้ชี้ DB นั้น (ไม่แตะ DB เดโม). ถ้าเชื่อมต่อ PostgreSQL ไม่ได้ เทสต์ที่ใช้ DB จะ skip พร้อมข้อความ (`SkipIfUnavailable`, `:26`) แทนที่จะล้ม. เทสต์ที่ใช้ DB รันทีละตัว (`DbCollection.cs`). ไม่ได้ใช้ Testcontainers เพราะไม่มี Docker. รวม 82 test (`docs/ai-usage-log.md` แถว 10).
+ใช้ PostgreSQL ที่ติดตั้งในเครื่อง: `TestDatabase.cs` สร้าง DB แยกชื่อ `gamestore_test` (`:16`) drop แล้ว migrate ใหม่หนึ่งครั้งต่อรอบ (`:58-59`) และยก API ผ่าน `WebApplicationFactory<Program>` (`:33`) ให้ชี้ DB นั้น (ไม่แตะ DB เดโม). ถ้าเชื่อมต่อ PostgreSQL ไม่ได้ เทสต์ที่ใช้ DB จะ skip พร้อมข้อความ (`SkipIfUnavailable`, `:26`) แทนที่จะล้ม. เทสต์ที่ใช้ DB รันทีละตัว (`DbCollection.cs`). ไม่ได้ใช้ Testcontainers เพราะไม่มี Docker. รวม 86 test (`dotnet test` 86/86).
 
 **40. เทสต์ครอบคลุมอะไร และทดสอบ race จริงหรือ?**
-unit test ของกฎ (`RefundRuleTests.cs`, ไม่ใช้ DB) + API test บน DB จริงของทุก UC. race ที่ทดสอบจริง: double-click ซื้อ (`PurchaseApiTests.cs:216`), 10 play พร้อมกัน, refund 2 ตัวพร้อมกัน, refund ชน play (`RefundConcurrencyTests.cs`). การ rollback หลัง debit พิสูจน์ด้วย fake bank ที่บังคับให้เกิด unique violation (`RollbackAfterDebitTests.cs`). นอกจากนี้ `.http` 71 request ผ่านบน DB ที่ migrate ใหม่ (README, `docs/ai-usage-log.md`).
+unit test ของกฎ (`RefundRuleTests.cs`, ไม่ใช้ DB) + API test บน DB จริงของทุก UC. race ที่ทดสอบจริง: double-click ซื้อ (`PurchaseApiTests.cs:188`), 10 play พร้อมกัน, refund 2 ตัวพร้อมกัน, refund ชน play (`RefundConcurrencyTests.cs`). การ rollback หลัง debit พิสูจน์ด้วย fake bank ที่บังคับให้เกิด unique violation (`RollbackAfterDebitTests.cs`). นอกจากนี้ `.http` 73 request ผ่านบน DB ที่ migrate ใหม่ (README, `docs/ai-usage-log.md`).
 
 **41. `.http` เดโมรันซ้ำได้ไหม?**
 ต้องรันบน DB ที่เพิ่ง migrate เพราะ state เปลี่ยน (Malee เติมเงิน/ซื้อ/คืนเงิน). จึงมีคำสั่ง reset อยู่หัวไฟล์ `.http:7-10` และใน `docs/demo-script.md`. หลัง reset ต้อง restart API.
@@ -179,6 +185,6 @@ JWT login (UC-20) โดยเช็ก user กับ id ใน URL (D1), ธ�
 
 ## Quick reference: ตัวเลขที่ควรจำ
 - Endpoint 20 รายการ, ตาราง 12, service 10 ตัว (`Program.cs:37-46`), controller 7 ตัว (`Genres`, `Games`, `Customers`, `Orders`, `GameList`, `Bank`, `SellerGames`)
-- เทสต์ 82, `.http` 71 request, design decision D1-D20
+- เทสต์ 86, `.http` 73 request, design decision D1-D22
 - Refund: 14 วัน (ครบพอดีคืนได้) และ < 120 นาที (120 พอดีคืนไม่ได้)
 - Port 5080, Scalar `/scalar`, DB `gamestore` (เดโม) และ `gamestore_test` (เทสต์)

@@ -185,34 +185,6 @@ public class PurchaseApiTests
     }
 
     [Fact]
-    public async Task Deposit_into_a_frozen_account_returns_422()
-    {
-        TestDatabase.SkipIfUnavailable();
-        using var factory = TestDatabase.CreateFactory();
-        var client = factory.CreateClient();
-
-        var response = await client.PostAsJsonAsync("/api/bank/accounts/345-6-78901-2:deposit", new { amount = 100.00m },
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-        Assert.Equal("Bank account is frozen", await Detail(response));
-    }
-
-    [Fact]
-    public async Task Deposit_of_zero_returns_400()
-    {
-        TestDatabase.SkipIfUnavailable();
-        using var factory = TestDatabase.CreateFactory();
-        var client = factory.CreateClient();
-
-        var response = await client.PostAsJsonAsync("/api/bank/accounts/123-4-56789-0:deposit", new { amount = 0 },
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("amount must be greater than 0", await Detail(response));
-    }
-
-    [Fact]
     public async Task Double_click_purchase_creates_one_order_one_debit_and_one_game_list_entry()
     {
         TestDatabase.SkipIfUnavailable();

@@ -1,6 +1,6 @@
 /*
  * Design (Phase 2): GameStore C4 model (system context + container view).
- * PROPOSED BY AI, waiting for team approval.
+ * Proposed by AI, approved by team 3 Dec 2026; changes need the team's OK through the lead.
  * Paste into https://playground.structurizr.com/ to render.
  */
 workspace "GameStore" "SASD 2026 Group 4 - Problem B: Online Game Store" {
